@@ -30,7 +30,7 @@ With `.env` configured, run the web app and MySQL together:
 docker compose up --build
 ```
 
-The app is served at `http://localhost:3000`; host MySQL access uses port `3307`. The initial schema and a local development user are created when MySQL initializes its data volume.
+The app is served at `http://localhost:3000`; host MySQL access uses port `3307`. Both ports bind only to localhost because the starter does not include sign-in. The initial schema and a local development user are created when MySQL initializes its data volume.
 
 ## Wardrobe API
 
