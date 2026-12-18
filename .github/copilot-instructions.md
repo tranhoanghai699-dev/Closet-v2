@@ -1,0 +1,1 @@
+tech stack đang dùng : React, Tailwind CSS, Next.js, Node.js, MongoDB, VectorDB, Mysql, Docker. 

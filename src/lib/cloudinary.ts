@@ -1,0 +1,62 @@
+import { v2 as cloudinary } from "cloudinary";
+import type { UploadApiResponse } from "cloudinary";
+
+let isConfigured = false;
+
+const configureCloudinary = () => {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new Error(
+      "Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.",
+    );
+  }
+
+  if (!isConfigured) {
+    cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+    isConfigured = true;
+  }
+};
+
+export const uploadGarmentPng = (image: Buffer): Promise<UploadApiResponse> => {
+  configureCloudinary();
+
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "closet-v2/wardrobe",
+        resource_type: "image",
+        format: "png",
+        use_filename: false,
+        unique_filename: true,
+      },
+      (error, result) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        if (!result) {
+          reject(new Error("Cloudinary returned no upload result."));
+          return;
+        }
+        resolve(result);
+      },
+    );
+
+    stream.end(image);
+  });
+};
+
+export const removeCloudinaryImage = async (publicId: string) => {
+  configureCloudinary();
+  const result = await cloudinary.uploader.destroy(publicId, {
+    resource_type: "image",
+    invalidate: true,
+  });
+
+  if (result.result !== "ok" && result.result !== "not found") {
+    throw new Error(`Cloudinary cleanup failed: ${result.result}`);
+  }
+};
