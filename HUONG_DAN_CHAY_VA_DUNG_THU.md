@@ -98,9 +98,11 @@ Mở <http://localhost:3000>. Dừng máy chủ phát triển bằng `Ctrl+C`.
 5. Ảnh đã xử lý được tải lên Cloudinary; MySQL chỉ lưu URL ảnh và thông tin món đồ.
 6. Dùng ô tìm kiếm và các nút danh mục để lọc tủ. Mở từng món để chỉnh sửa hoặc xóa.
 7. Vào **Mix & Match** để chọn áo/quần/giày/phụ kiện, lọc theo phong cách, phối ngẫu nhiên và lưu outfit. Outfit đã lưu xuất hiện cả ở Home và Mix & Match.
-8. Vào **Khám phá** để tìm catalog dùng chung. Catalog mới có thể trống; admin cần vào **Quản trị → Catalog**, chọn món đã tách nền trong tủ của admin và đưa vào catalog trước khi thành viên tìm/thêm được.
-9. Vào **Cài đặt** để sửa tên, username, giới thiệu, tải ảnh đại diện lên Cloudinary, đổi giao diện sáng/tối hoặc đổi mật khẩu. Các thiết lập giao diện được lưu trên trình duyệt.
-10. Bấm **Đăng xuất** để kết thúc phiên.
+8. Vào **Thử đồ realtime**, chọn một áo trong tủ, đồng ý thông báo quyền riêng tư rồi bấm **Bật camera và thử áo**. Cấp quyền camera cho trình duyệt; đứng thẳng và giữ vai/hông trong khung hình. Dùng thanh kích thước để căn chỉnh áo, bấm **Tắt camera** khi xong.
+9. Camera chỉ xử lý trực tiếp trong trình duyệt, không tải video lên Closet. MediaPipe tải model/WASM từ internet và có thể gửi số liệu sử dụng, hiệu suất tới Google. Cần HTTPS ngoài `localhost`.
+10. Vào **Khám phá** để tìm catalog dùng chung. Catalog mới có thể trống; admin cần vào **Quản trị → Catalog**, chọn món đã tách nền trong tủ của admin và đưa vào catalog trước khi thành viên tìm/thêm được.
+11. Vào **Cài đặt** để sửa tên, username, giới thiệu, tải ảnh đại diện lên Cloudinary, đổi giao diện sáng/tối hoặc đổi mật khẩu. Các thiết lập giao diện được lưu trên trình duyệt.
+12. Bấm **Đăng xuất** để kết thúc phiên.
 
 Lần đầu tách nền, trình duyệt cần tải model và cần kết nối mạng. Nếu ảnh đã có nền trong suốt, vẫn chọn ảnh và chạy bước tách nền trước khi lưu.
 

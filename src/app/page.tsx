@@ -60,6 +60,9 @@ export default function HomePage() {
             Sắp xếp trang phục đã tách nền, thử các cách kết hợp và giữ lại những outfit bạn muốn mặc lại.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
+            <Link href="/fitting-room" className="rounded-full bg-stone-900 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-stone-700">
+              Thử đồ qua camera
+            </Link>
             <Link href="/mix-match" className="rounded-full bg-stone-900 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-stone-700">
               Bắt đầu phối đồ
             </Link>

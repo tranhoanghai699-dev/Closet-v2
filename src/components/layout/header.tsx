@@ -8,6 +8,7 @@ const routeTitles: Record<string, string> = {
   "/": "Tổng quan",
   "/wardrobe": "Tủ đồ",
   "/mix-match": "Mix & Match",
+  "/fitting-room": "Thử đồ realtime",
   "/search": "Khám phá",
   "/settings": "Cài đặt",
   "/admin/users": "Quản lý tài khoản",

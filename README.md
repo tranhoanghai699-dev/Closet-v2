@@ -24,7 +24,7 @@ Hướng dẫn tiếng Việt để cài đặt, khởi chạy và dùng thử: 
 
 4. Open `http://localhost:3000`. Check `http://localhost:3000/api/health` for the database connection.
 
-The browser downloads the background-removal model on first use. Cloudinary credentials are required to save processed images. Camera/pose fitting is not part of this wardrobe starter; it can consume the transparent PNG URLs in a later feature.
+The browser downloads the background-removal model on first use. Cloudinary credentials are required to save processed images. The camera fitting room uses MediaPipe Pose locally in the browser and requires camera permission plus HTTPS (localhost is allowed).
 
 ## Docker
 
@@ -50,6 +50,7 @@ The app is served at `http://localhost:3000`; host MySQL access uses port `3307`
 - `/` — Home overview with the signed-in user's recent wardrobe items and saved outfits.
 - `/wardrobe` — add, background-remove, search, edit, and delete personal garments.
 - `/mix-match` — assign wardrobe items to outfit slots, randomize by enabled category/style, and save or remove outfits.
+- `/fitting-room` — select a transparent PNG top and overlay it on the live camera view using MediaPipe Pose and Canvas; camera frames stay in the browser.
 - `/search` — search and add preprocessed images from the shared catalog. A new database starts with an empty catalog; an administrator can publish an already processed item from their wardrobe at `/admin/catalog`.
 - `/settings` — update display name, username, bio, Cloudinary avatar, password, and local light/dark theme.
 - `/admin/users` and `/admin/catalog` — administrator-only account and shared-catalog management.
