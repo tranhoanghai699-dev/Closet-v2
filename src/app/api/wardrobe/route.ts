@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
 import { uploadGarmentPng, removeCloudinaryImage } from "@/lib/cloudinary";
-import { categorySchema, wardrobeItemSchema, wardrobeUserId } from "@/lib/wardrobe";
+import { categorySchema, wardrobeItemSchema } from "@/lib/wardrobe";
+import { requireUser, sameOriginFailure } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -18,13 +19,16 @@ const isTransparentPng = (image: Buffer) =>
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireUser(request);
+    if ("response" in auth) return auth.response;
+
     const searchParams = request.nextUrl.searchParams;
     const categoryParam = searchParams.get("category");
     const search = (searchParams.get("search") ?? "").trim().slice(0, 100);
     const category = categoryParam
       ? categorySchema.parse(categoryParam)
       : undefined;
-    const userId = wardrobeUserId();
+    const userId = auth.user.id;
     const filters = ["user_id = ?", "deleted_at IS NULL"];
     const values: Array<string> = [userId];
 
@@ -53,9 +57,12 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  let uploadedPublicId: string | undefined;
-
   try {
+    const originFailure = sameOriginFailure(request);
+    if (originFailure) return originFailure;
+    const auth = await requireUser(request);
+    if ("response" in auth) return auth.response;
+
     const formData = await request.formData();
     const fields = wardrobeItemSchema.parse({
       name: formData.get("name"),
@@ -89,9 +96,7 @@ export async function POST(request: NextRequest) {
     }
 
     const cloudImage = await uploadGarmentPng(imageBuffer);
-    uploadedPublicId = cloudImage.public_id;
     const itemId = randomUUID();
-    const userId = wardrobeUserId();
 
     try {
       await getDb().execute(
@@ -100,7 +105,7 @@ export async function POST(request: NextRequest) {
          VALUES (?, ?, ?, ?, ?, ?, TRUE)`,
         [
           itemId,
-          userId,
+          auth.user.id,
           fields.name,
           fields.category,
           fields.styleTag,
@@ -128,13 +133,6 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    if (uploadedPublicId && error instanceof Error && error.message.startsWith("WARDROBE_USER_ID")) {
-      try {
-        await removeCloudinaryImage(uploadedPublicId);
-      } catch (cleanupError) {
-        console.error("[Wardrobe] Failed to clean up an unreferenced Cloudinary image:", cleanupError);
-      }
-    }
     return errorResponse(error);
   }
 }

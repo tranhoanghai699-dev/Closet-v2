@@ -8,19 +8,6 @@ export { categories };
 
 export const categorySchema = z.enum(categories);
 
-export const wardrobeUserId = () => {
-  const configuredId =
-    process.env.WARDROBE_USER_ID ??
-    "00000000-0000-4000-8000-000000000001";
-  const parsedId = z.string().uuid().safeParse(configuredId);
-
-  if (!parsedId.success) {
-    throw new Error("WARDROBE_USER_ID must be a valid UUID.");
-  }
-
-  return parsedId.data;
-};
-
 export const wardrobeItemSchema = z.object({
   name: z.string().trim().min(1).max(120),
   category: categorySchema,

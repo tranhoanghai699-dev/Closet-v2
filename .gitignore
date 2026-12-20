@@ -7,5 +7,6 @@ coverage/
 .env
 .env.*
 !.env.example
+.local-certs/
 .DS_Store
 Thumbs.db

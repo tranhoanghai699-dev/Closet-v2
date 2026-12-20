@@ -200,7 +200,7 @@ export default function WardrobeDashboard() {
   };
 
   return (
-    <main className="mx-auto min-h-screen max-w-[1440px] px-5 py-8 sm:px-8 lg:px-12 lg:py-12">
+    <div className="space-y-10">
       <header className="mb-10 flex flex-col gap-6 border-b border-stone-200 pb-7 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">
@@ -213,7 +213,7 @@ export default function WardrobeDashboard() {
             Quản lý trang phục đã tách nền, sẵn sàng cho trải nghiệm thử đồ trực tiếp.
           </p>
         </div>
-        <div className="text-sm text-stone-500">{itemCountLabel}</div>
+        <p className="text-sm text-stone-500">{itemCountLabel}</p>
       </header>
 
       <div className="grid gap-10 lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -487,6 +487,7 @@ export default function WardrobeDashboard() {
           </form>
         </div>
       )}
-    </main>
+
+    </div>
   );
 }

@@ -18,6 +18,37 @@ services:
       timeout: 5s
       retries: 20
 
+  mysql-ca-export:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while true; do
+          if [ -s /mysql-data/ca.pem ]; then
+            source_hash=$$(sha256sum /mysql-data/ca.pem | awk '{print $$1}')
+            target_hash=$$(sha256sum /mysql-certs/ca.pem 2>/dev/null | awk '{print $$1}')
+            if [ "$$source_hash" != "$$target_hash" ]; then
+              cp /mysql-data/ca.pem /mysql-certs/ca.pem.tmp
+              chmod 0444 /mysql-certs/ca.pem.tmp
+              mv /mysql-certs/ca.pem.tmp /mysql-certs/ca.pem
+            fi
+          fi
+          sleep 2
+        done
+    volumes:
+      - mysql_data:/mysql-data:ro
+      - ./.local-certs:/mysql-certs
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /mysql-certs/ca.pem"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   web:
     build:
       context: .
@@ -29,14 +60,20 @@ services:
       DB_USER: ${MYSQL_USER:-closet}
       DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       DB_NAME: closet_v2
-      WARDROBE_USER_ID: ${WARDROBE_USER_ID:-00000000-0000-4000-8000-000000000001}
-      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
-      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
-      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      DB_SSL_CA: /run/mysql-certs/ca.pem
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:?Set INITIAL_ADMIN_EMAIL in .env}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?Set INITIAL_ADMIN_PASSWORD in .env}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:?Set CLOUDINARY_CLOUD_NAME in .env}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:?Set CLOUDINARY_API_KEY in .env}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:?Set CLOUDINARY_API_SECRET in .env}
     ports:
       - "127.0.0.1:3000:3000"
+    volumes:
+      - ./.local-certs:/run/mysql-certs:ro
     depends_on:
       mysql:
+        condition: service_healthy
+      mysql-ca-export:
         condition: service_healthy
 
 volumes:

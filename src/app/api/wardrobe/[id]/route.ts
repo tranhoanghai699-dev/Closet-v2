@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
-import { updateWardrobeItemSchema, wardrobeUserId } from "@/lib/wardrobe";
+import { updateWardrobeItemSchema } from "@/lib/wardrobe";
+import { requireUser, sameOriginFailure } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,11 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
+    const originFailure = sameOriginFailure(request);
+    if (originFailure) return originFailure;
+    const auth = await requireUser(request);
+    if ("response" in auth) return auth.response;
+
     const { id } = await context.params;
     const body = await request.json().catch(() => undefined);
     if (body === undefined) {
@@ -34,7 +40,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const [result] = await getDb().execute(
       `UPDATE wardrobe_items SET ${fields.join(", ")}
        WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-      [...values, id, wardrobeUserId()],
+      [...values, id, auth.user.id],
     );
 
     if (!("affectedRows" in result) || result.affectedRows === 0) {
@@ -47,13 +53,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: NextRequest, context: RouteContext) {
+export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
+    const originFailure = sameOriginFailure(request);
+    if (originFailure) return originFailure;
+    const auth = await requireUser(request);
+    if ("response" in auth) return auth.response;
+
     const { id } = await context.params;
     const [result] = await getDb().execute(
       `UPDATE wardrobe_items SET deleted_at = CURRENT_TIMESTAMP
        WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-      [id, wardrobeUserId()],
+      [id, auth.user.id],
     );
 
     if (!("affectedRows" in result) || result.affectedRows === 0) {

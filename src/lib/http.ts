@@ -9,18 +9,11 @@ export const errorResponse = (error: unknown) => {
     );
   }
 
-  if (error instanceof Error && error.message.startsWith("WARDROBE_USER_ID")) {
-    console.error("[API] Invalid wardrobe user configuration:", error.message);
-    return NextResponse.json(
-      { error: "Server configuration error." },
-      { status: 500 },
-    );
-  }
-
   if (
     error instanceof Error &&
     (error.message.startsWith("Cloudinary is not configured") ||
-      error.message.startsWith("DB_"))
+      error.message.startsWith("DB_") ||
+      error.message.startsWith("INITIAL_ADMIN_"))
   ) {
     console.error("[API] Missing service configuration:", error.message);
     return NextResponse.json(

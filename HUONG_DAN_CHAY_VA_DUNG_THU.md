@@ -1,0 +1,164 @@
+# Hướng dẫn chạy và dùng thử Closet-v2
+
+Tài liệu dành cho Windows và PowerShell. Ứng dụng chạy tại `http://localhost:3000`, dùng MySQL để lưu tài khoản/tủ đồ và Cloudinary để lưu ảnh trang phục.
+
+## 1. Yêu cầu
+
+- Docker Desktop đang chạy.
+- Node.js phiên bản 22 trở lên và npm, nếu muốn chạy ứng dụng trực tiếp ngoài Docker.
+- Tài khoản Cloudinary với `cloud name`, `API key` và `API secret`.
+
+## 2. Cấu hình lần đầu
+
+Mở PowerShell tại thư mục dự án:
+
+```powershell
+Set-Location -LiteralPath 'D:\Closet-v2'
+```
+
+Tạo file môi trường riêng từ mẫu nếu chưa có:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Mở `.env` bằng VS Code hoặc trình soạn thảo văn bản. Thay các giá trị mẫu bằng:
+
+- Mật khẩu MySQL cục bộ riêng cho `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` và `DB_PASSWORD`. `DB_PASSWORD` phải khớp với `MYSQL_PASSWORD`.
+- Email và mật khẩu admin ban đầu (`INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`). Mật khẩu cần dài ít nhất 12 ký tự; hãy dùng mật khẩu ngẫu nhiên.
+- Cloudinary `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` và `CLOUDINARY_API_SECRET`.
+- Giữ `DB_SSL_CA=.local-certs/ca.pem`.
+
+Không gửi, chụp màn hình, hoặc commit file `.env`. File này và chứng thư MySQL được Git bỏ qua. Nếu dùng bản phát triển đã cấu hình sẵn, lấy email/mật khẩu admin từ thông tin cài đặt riêng; không thay mật khẩu trong `.env` để đặt lại mật khẩu của admin đã tồn tại.
+
+> **Bảo mật Cloudinary:** nếu API secret từng được ghi vào cấu hình hoặc chia sẻ ở nơi khác, hãy tạo API secret mới trong Cloudinary Console rồi cập nhật `.env`. Không đặt secret trực tiếp trong `docker-compose.yml`.
+
+## 3. Khởi chạy bằng Docker
+
+Khởi động web và MySQL:
+
+```powershell
+docker compose up --build -d
+```
+
+Lệnh này chạy MySQL, bộ xuất CA công khai để kết nối TLS, và ứng dụng web. Kiểm tra trạng thái:
+
+```powershell
+docker compose ps
+```
+
+Chờ các dịch vụ `mysql` và `mysql-ca-export` báo `healthy`, rồi mở:
+
+- Ứng dụng: <http://localhost:3000>
+- Kiểm tra MySQL: <http://localhost:3000/api/health>
+
+Health check bình thường trả về:
+
+```json
+{"status":"ok","database":"connected"}
+```
+
+Hai cổng web `3000` và MySQL `3307` chỉ mở trên máy cục bộ. Nếu đây là lần chạy đầu, ứng dụng tự tạo các bảng xác thực còn thiếu và tạo admin từ `INITIAL_ADMIN_EMAIL`/`INITIAL_ADMIN_PASSWORD` khi chưa có admin đang hoạt động.
+
+### Dừng và chạy lại
+
+```powershell
+docker compose stop
+docker compose start
+```
+
+Xem log khi cần tìm lỗi:
+
+```powershell
+docker compose logs --tail 100 web
+docker compose logs --tail 100 mysql
+docker compose logs --tail 50 mysql-ca-export
+```
+
+Không dùng `docker compose down -v` để xử lý lỗi thông thường: tùy chọn `-v` xóa volume MySQL và toàn bộ dữ liệu trong đó.
+
+## 4. Chạy ứng dụng ngoài Docker (tùy chọn)
+
+Trước tiên, bảo đảm Docker MySQL và dịch vụ xuất CA đang chạy, `.env` đã cấu hình và `.local-certs\ca.pem` đã được tạo. Sau đó mở PowerShell:
+
+```powershell
+Set-Location -LiteralPath 'D:\Closet-v2'
+npm ci
+npm run dev
+```
+
+Mở <http://localhost:3000>. Dừng máy chủ phát triển bằng `Ctrl+C`.
+
+## 5. Đăng nhập và dùng thử tủ đồ
+
+1. Mở <http://localhost:3000>.
+2. Với tài khoản admin ban đầu, đăng nhập bằng email và mật khẩu đã cấu hình trong `.env` khi khởi tạo. Người dùng mới có thể bấm **Đăng ký**; tài khoản mới mặc định có quyền **Thành viên**.
+3. Trong **Thêm món đồ**, nhập tên, chọn danh mục và phong cách.
+4. Chọn ảnh PNG, JPG hoặc WebP, tối đa 10 MB. Bấm **Tách nền**, chờ xử lý trong trình duyệt, xem trước ảnh PNG trong suốt rồi bấm **Lưu vào tủ**.
+5. Ảnh đã xử lý được tải lên Cloudinary; MySQL chỉ lưu URL ảnh và thông tin món đồ.
+6. Dùng ô tìm kiếm và các nút danh mục để lọc tủ. Mở từng món để chỉnh sửa hoặc xóa.
+7. Vào **Mix & Match** để chọn áo/quần/giày/phụ kiện, lọc theo phong cách, phối ngẫu nhiên và lưu outfit. Outfit đã lưu xuất hiện cả ở Home và Mix & Match.
+8. Vào **Khám phá** để tìm catalog dùng chung. Catalog mới có thể trống; admin cần vào **Quản trị → Catalog**, chọn món đã tách nền trong tủ của admin và đưa vào catalog trước khi thành viên tìm/thêm được.
+9. Vào **Cài đặt** để sửa tên, username, giới thiệu, tải ảnh đại diện lên Cloudinary, đổi giao diện sáng/tối hoặc đổi mật khẩu. Các thiết lập giao diện được lưu trên trình duyệt.
+10. Bấm **Đăng xuất** để kết thúc phiên.
+
+Lần đầu tách nền, trình duyệt cần tải model và cần kết nối mạng. Nếu ảnh đã có nền trong suốt, vẫn chọn ảnh và chạy bước tách nền trước khi lưu.
+
+## 6. Dùng thử phân quyền quản trị
+
+1. Đăng nhập bằng tài khoản admin.
+2. Bấm **Tài khoản** trong mục Quản trị để xem danh sách tối đa 100 tài khoản mới nhất.
+3. Dùng **Cấp quyền admin** hoặc **Bỏ quyền admin** để thay đổi vai trò.
+4. Dùng **Khóa** hoặc **Mở khóa** để bật/tắt quyền đăng nhập. Tài khoản bị khóa bị đăng xuất khỏi các phiên hiện có.
+5. Admin không thể tự hạ quyền hoặc tự khóa mình; hệ thống cũng giữ lại ít nhất một admin đang hoạt động.
+6. Vào **Catalog** để đưa ảnh đã tách nền từ tủ đồ admin lên catalog dùng chung hoặc gỡ sản phẩm khỏi catalog. Món đồ đã được thành viên thêm vào tủ riêng không bị xóa khi admin gỡ sản phẩm catalog.
+
+Để thử cách ly dữ liệu, tạo tài khoản thành viên thứ hai và thêm một món đồ. Món đồ của tài khoản này không xuất hiện trong tủ của tài khoản khác.
+
+Không thử nhiều lần đăng nhập sai bằng email admin thật: sau 5 lần sai liên tiếp, email đó bị giới hạn đăng nhập trong 15 phút.
+
+## 7. Kiểm tra nhanh bằng API
+
+Các request thay đổi dữ liệu cần gửi `Origin` cùng nguồn với ứng dụng và cookie phiên đăng nhập; trình duyệt tự xử lý cookie này.
+
+| Endpoint | Quyền | Chức năng |
+| --- | --- | --- |
+| `POST /api/auth/register` | Chưa đăng nhập | Tạo tài khoản thành viên |
+| `POST /api/auth/login` | Chưa đăng nhập | Đăng nhập |
+| `GET /api/auth/session` | Công khai | Kiểm tra phiên hiện tại |
+| `DELETE /api/auth/session` | Đã đăng nhập | Đăng xuất |
+| `PATCH /api/auth/password` | Đã đăng nhập | Đổi mật khẩu |
+| `GET|PATCH /api/auth/profile` | Đã đăng nhập | Xem và cập nhật hồ sơ |
+| `POST /api/auth/avatar` | Đã đăng nhập | Tải ảnh đại diện lên Cloudinary |
+| `GET /api/wardrobe` | Đã đăng nhập | Liệt kê món đồ của chính người dùng |
+| `POST /api/wardrobe` | Đã đăng nhập | Thêm món đồ và tải ảnh lên Cloudinary |
+| `PATCH /api/wardrobe/:id` | Đã đăng nhập | Chỉnh sửa món đồ của chính người dùng |
+| `DELETE /api/wardrobe/:id` | Đã đăng nhập | Xóa mềm món đồ của chính người dùng |
+| `GET /api/catalog` | Đã đăng nhập | Tìm trang phục trong catalog dùng chung |
+| `POST /api/wardrobe/add-from-catalog` | Đã đăng nhập | Thêm bản sao ảnh PNG đã tách nền vào tủ riêng |
+| `GET|POST /api/outfits`, `DELETE /api/outfits/:id` | Đã đăng nhập | Xem, lưu và xóa outfit của chính người dùng |
+| `GET|POST /api/admin/catalog`, `DELETE /api/admin/catalog/:id` | Admin | Quản lý catalog dùng chung |
+| `GET /api/admin/users` | Admin | Liệt kê tài khoản |
+| `PATCH /api/admin/users/:id` | Admin | Đổi vai trò hoặc khóa/mở tài khoản |
+| `GET /api/health` | Công khai | Kiểm tra kết nối MySQL |
+
+API từ chối truy cập tủ đồ chưa đăng nhập (`401`) và từ chối thành viên gọi chức năng quản trị (`403`).
+
+## 8. Chạy kiểm tra dự án
+
+```powershell
+npm run lint
+npm run typecheck
+npm run build
+```
+
+## 9. Xử lý sự cố thường gặp
+
+- **Health check báo MySQL unavailable:** kiểm tra `docker compose ps`, chờ MySQL `healthy`, sau đó xem `docker compose logs --tail 100 web mysql`.
+- **Thiếu `.local-certs\ca.pem`:** chạy `docker compose up -d mysql mysql-ca-export`, chờ `mysql-ca-export` báo `healthy`, rồi khởi động lại web.
+- **MySQL từ chối mật khẩu:** xác nhận `DB_PASSWORD` khớp `MYSQL_PASSWORD` và các giá trị thuộc đúng volume MySQL đã khởi tạo. Đổi mật khẩu trong `.env` không tự đổi thông tin đăng nhập bên trong volume đang tồn tại.
+- **Không tạo được admin:** kiểm tra cả `INITIAL_ADMIN_EMAIL` lẫn `INITIAL_ADMIN_PASSWORD`, và dùng mật khẩu tối thiểu 12 ký tự. Nếu đã có admin đang hoạt động, thay biến môi trường không đặt lại mật khẩu của tài khoản đó.
+- **Upload Cloudinary thất bại:** kiểm tra đủ ba biến Cloudinary trong `.env`, xác nhận API secret còn hiệu lực và xem `docker compose logs --tail 100 web`.
+- **Đổi cấu hình `.env` nhưng app không cập nhật:** chạy `docker compose up --build -d` để tạo lại container web.
+
+Giữ `.env` ở máy cục bộ và chỉ triển khai ra Internet khi đã bật HTTPS, thiết lập sao lưu dữ liệu và quản lý thông tin đăng nhập an toàn.
