@@ -291,6 +291,7 @@ export default function FittingRoom() {
       landmarkerRef.current = landmarker;
       streamRef.current = stream;
       setStreaming(true);
+      setStarting(false);
 
       let lastDetectionAt = 0;
       let landmarks: PoseLandmarkerResult["landmarks"][number] | null = null;
