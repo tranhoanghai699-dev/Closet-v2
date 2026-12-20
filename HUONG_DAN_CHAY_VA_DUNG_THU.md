@@ -104,7 +104,7 @@ Mở <http://localhost:3000>. Dừng máy chủ phát triển bằng `Ctrl+C`.
 11. Vào **Cài đặt** để sửa tên, username, giới thiệu, tải ảnh đại diện lên Cloudinary, đổi giao diện sáng/tối hoặc đổi mật khẩu. Các thiết lập giao diện được lưu trên trình duyệt.
 12. Bấm **Đăng xuất** để kết thúc phiên.
 
-Lần đầu tách nền, trình duyệt cần tải model và cần kết nối mạng. Nếu ảnh đã có nền trong suốt, vẫn chọn ảnh và chạy bước tách nền trước khi lưu.
+Lần đầu tách nền, trình duyệt tải model từ ứng dụng và có thể cần chờ tải xong; các lần sau được cache. Nếu ảnh đã có nền trong suốt, vẫn chọn ảnh và chạy bước tách nền trước khi lưu.
 
 ## 6. Dùng thử phân quyền quản trị
 

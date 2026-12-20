@@ -8,5 +8,6 @@ coverage/
 .env.*
 !.env.example
 .local-certs/
+public/imgly-background-removal/
 .DS_Store
 Thumbs.db

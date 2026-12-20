@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare-background-removal-assets.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/prepare-background-removal-assets.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -29,5 +31,8 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.8.0"
+  },
+  "overrides": {
+    "onnxruntime-web": "1.16.3"
   }
 }

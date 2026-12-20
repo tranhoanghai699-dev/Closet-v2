@@ -24,7 +24,7 @@ Hướng dẫn tiếng Việt để cài đặt, khởi chạy và dùng thử: 
 
 4. Open `http://localhost:3000`. Check `http://localhost:3000/api/health` for the database connection.
 
-The browser downloads the background-removal model on first use. Cloudinary credentials are required to save processed images. The camera fitting room uses MediaPipe Pose locally in the browser and requires camera permission plus HTTPS (localhost is allowed).
+The browser downloads the background-removal model and WASM from same-origin static assets on first use; `npm run dev` and `npm run build` prepare these assets from the installed package. Cloudinary credentials are required to save processed images. The camera fitting room uses MediaPipe Pose locally in the browser and requires camera permission plus HTTPS (localhost is allowed).
 
 ## Docker
 

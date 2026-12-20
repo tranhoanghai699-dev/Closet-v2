@@ -106,6 +106,7 @@ export default function WardrobeDashboard() {
       const { removeBackground } = await import("@imgly/background-removal");
       const result = await removeBackground(selectedFile, {
         model: "small",
+        publicPath: new URL("/imgly-background-removal/", window.location.origin).toString(),
         progress: (_key: string, current: number, total: number) => {
           if (total > 0) setRemovalProgress(Math.min(100, Math.round((current / total) * 100)));
         },
