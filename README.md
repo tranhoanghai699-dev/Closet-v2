@@ -1,16 +1,16 @@
 # Closet-v2
 
-Wardrobe management app built with Next.js, TypeScript, Tailwind CSS, MySQL and Cloudinary. Garment background removal runs in the browser with `@imgly/background-removal`; transparent PNGs are uploaded to Cloudinary and only their URLs and wardrobe metadata are stored in MySQL.
+Wardrobe and virtual try-on app built with Next.js, TypeScript, Tailwind CSS, MySQL, Cloudinary and BullMQ/Redis. Garment background removal runs in the browser with `@imgly/background-removal`; transparent PNGs and person photos are uploaded to Cloudinary, while MySQL stores URLs, metadata and user-owned try-on history. Try-on rendering currently uses a clearly labeled mock provider; no production image-generation provider is configured.
 
 Hướng dẫn tiếng Việt để cài đặt, khởi chạy và dùng thử: [HUONG_DAN_CHAY_VA_DUNG_THU.md](./HUONG_DAN_CHAY_VA_DUNG_THU.md).
 
 ## Local setup
 
 1. Copy `.env.example` to `.env`. Set unique MySQL passwords, Cloudinary credentials, and the initial administrator email and password. Use a random password of at least 12 characters. Do not commit `.env`.
-2. Start MySQL:
+2. Start MySQL, Redis and the public CA export helper:
 
    ```powershell
-   docker compose up -d mysql mysql-ca-export
+   docker compose up -d mysql mysql-ca-export redis
    ```
 
    The helper exports only MySQL's public CA certificate to the ignored `.local-certs` folder so both the Docker app and local development server can use verified TLS.
@@ -24,7 +24,7 @@ Hướng dẫn tiếng Việt để cài đặt, khởi chạy và dùng thử: 
 
 4. Open `http://localhost:3000`. Check `http://localhost:3000/api/health` for the database connection.
 
-The browser downloads the background-removal model and WASM from same-origin static assets on first use; `npm run dev` and `npm run build` prepare these assets from the installed package. Cloudinary credentials are required to save processed images. The camera fitting room uses MediaPipe Pose locally in the browser and requires camera permission plus HTTPS (localhost is allowed).
+The browser downloads the background-removal model and WASM from same-origin static assets on first use; `npm run dev` and `npm run build` prepare these assets from the installed package. Cloudinary credentials are required for processed garments and person photos. Redis runs the asynchronous try-on queue. Set `USE_MOCK_AI=true` and choose `TRYON_STRATEGY=SEQUENTIAL_CHAIN` or `SINGLE_PASS_MULTI` to exercise the UI and task progress without an AI API key.
 
 ## Docker
 
@@ -34,7 +34,7 @@ With `.env` configured, run the web app and MySQL together:
 docker compose up --build
 ```
 
-The app is served at `http://localhost:3000`; host MySQL access uses port `3307`. Both ports bind only to localhost. MySQL initializes its schema when the data volume is created; authentication tables and any missing columns are also migrated idempotently when the first auth request runs.
+The app is served at `http://localhost:3000`; host MySQL access uses port `3307`. Both ports bind only to localhost, and Redis is available only to Compose services. MySQL initializes its schema when the data volume is created; authentication and Try-On tables/columns are also migrated idempotently when the first auth request runs.
 
 ## Authentication and permissions
 
@@ -50,7 +50,7 @@ The app is served at `http://localhost:3000`; host MySQL access uses port `3307`
 - `/` — Home overview with the signed-in user's recent wardrobe items and saved outfits.
 - `/wardrobe` — add, background-remove, search, edit, and delete personal garments.
 - `/mix-match` — assign wardrobe items to outfit slots, randomize by enabled category/style, and save or remove outfits.
-- `/fitting-room` — select a transparent PNG top and overlay it on the live camera view using MediaPipe Pose and Canvas; camera frames stay in the browser.
+- `/try-on` — select or upload a person photo, build a multi-slot outfit, submit an asynchronous mock task, inspect its progress, compare the before/after preview, save history, and download a PNG. `/fitting-room` redirects to this studio.
 - `/search` — search and add preprocessed images from the shared catalog. A new database starts with an empty catalog; an administrator can publish an already processed item from their wardrobe at `/admin/catalog`.
 - `/settings` — update display name, username, bio, Cloudinary avatar, password, and local light/dark theme.
 - `/admin/users` and `/admin/catalog` — administrator-only account and shared-catalog management.
@@ -67,7 +67,9 @@ The app is served at `http://localhost:3000`; host MySQL access uses port `3307`
 - `GET|POST /api/admin/catalog`, `DELETE /api/admin/catalog/:id`, `GET /api/admin/users`, `PATCH /api/admin/users/:id` — administrator-only catalog and account management.
 - `GET /api/health` — verify MySQL availability.
 
-Categories are `top`, `bottom`, `shoes`, and `acc`. Item image binaries are stored in Cloudinary; MySQL stores URLs and metadata only.
+Wardrobe categories are `top`, `bottom`, `outerwear`, `full_body`, `shoes`, and `acc`. Try-On slots are `top`, `bottom`, `outerwear`, and `full_body`. Item and person image binaries are stored in Cloudinary; MySQL stores URLs and metadata only. The mock provider's overlay/download is for workflow testing only, not a photorealistic try-on result.
+
+Try-On API endpoints: `GET|POST /api/person-images`; `POST /api/try-on`; `GET|PATCH /api/try-on/tasks/:id`; `GET /api/try-on/history`. Requests are authenticated and scoped to the current user. The queue is backed by Redis and configured through `REDIS_HOST`/`REDIS_PORT`.
 
 Authentication and administrator credentials must be configured before exposing the app publicly. Use HTTPS in production; the session cookie is marked `Secure` in production mode. Configure backups, email verification/password recovery, and a production-grade shared rate limiter before operating a public multi-tenant service. MongoDB and a vector database are not wired into this wardrobe feature; add them only for a concrete logging or semantic-search requirement.
 

@@ -4,10 +4,9 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
+import { categorySchema } from "@/lib/wardrobe";
 
 export const runtime = "nodejs";
-
-const categorySchema = z.enum(["top", "bottom", "shoes", "acc"]);
 
 interface CatalogItemRow extends RowDataPacket {
   id: string;
@@ -16,6 +15,7 @@ interface CatalogItemRow extends RowDataPacket {
   category: z.infer<typeof categorySchema>;
   styleTag: string | null;
   imageUrl: string;
+  model3dUrl: string | null;
   added: number;
 }
 
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
 
     const [items] = await getDb().execute<CatalogItemRow[]>(
       `SELECT c.id, c.name, c.brand, c.category, c.style_tag AS styleTag,
-              c.image_url AS imageUrl,
+              c.image_url AS imageUrl, c.model_3d_url AS model3dUrl,
               EXISTS(
                 SELECT 1 FROM wardrobe_items w
                 WHERE w.catalog_id = c.id AND w.user_id = ? AND w.deleted_at IS NULL

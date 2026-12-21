@@ -1,8 +1,15 @@
-# Migration plan: AI 2D try-on to real-time webcam overlay
+# Migration plan: legacy AI try-on to photo-based multi-garment studio
 
 ## Goal
 
-Replace the old server-rendered 2D virtual try-on flow with a browser-based experience: webcam video, MediaPipe Pose landmarks, and transparent garment PNGs composited in real time on Canvas. This is an inventory and migration plan only; no application code is changed by this document.
+Replace the old image-rendering flow with a photo-based, asynchronous multi-garment try-on studio. V1 accepts a saved/uploaded person photo and wardrobe garments in `top`, `bottom`, `outerwear`, and `full_body` slots, then runs through a provider interface and background queue. V2 can add a static 3D result viewer without changing the 2D service contract. This plan records the legacy source inventory; the implementation status and current behavior are documented in `README.md` and `HUONG_DAN_CHAY_VA_DUNG_THU.md`.
+
+## Current V2 status
+
+- The old webcam/MediaPipe route and component have been removed from V2; `/fitting-room` redirects to `/try-on`.
+- The existing wardrobe, authentication, background-removal, catalog and Mix & Match flows remain in place.
+- Try-On data migrations, private person-photo uploads, BullMQ/Redis task processing, the mock provider, both strategy settings, progress polling, history, before/after comparison and PNG export are implemented.
+- `Static3DViewer` and the image-to-3D service contract are stubs. A production 2D image-generation provider is not configured; the mock preview is for workflow testing only.
 
 ## Scope and review notes
 
@@ -34,12 +41,9 @@ Replace the old server-rendered 2D virtual try-on flow with a browser-based expe
 
 ### Background removal decision
 
-The wardrobe upload controller currently saves the uploaded image URL directly. Catalog ingestion expects preprocessed transparent images, but no standalone background-removal pipeline was found outside the old VTON worker. Before deleting that worker, decide whether Closet-v2:
+The legacy wardrobe upload controller saves the uploaded image URL directly. Catalog ingestion expects preprocessed transparent images, but no standalone background-removal pipeline was found outside the old VTON worker. Closet-v2 retains a separate browser-side background-removal flow for wardrobe garments; person photos are stored separately and are not passed through garment background removal.
 
-1. accepts transparent PNG uploads/catalog images as a product requirement, or
-2. retains/creates a separate background-removal flow.
-
-If option 2 uses Replicate, keep its dependency and credentials only for that isolated task; do not retain the old garment try-on/render pipeline.
+Do not retain the old garment try-on/render pipeline or its AI API integrations. Keep the existing isolated browser background-removal package and Cloudinary URL storage.
 
 ## 2. Remove from the old application
 
@@ -63,10 +67,11 @@ Remove the `/api/v1/fitting` mount and `./workers/vton.worker.js` import from th
 
 | File/area | Rewrite plan |
 |---|---|
-| `front-end/src/pages/FittingRoom.jsx` | Replace the current 2D AI job form/results, polling, measurements UI and render-specific PRO messaging with a webcam-first experience. Request camera permission, display the live video, run MediaPipe Pose, draw/position transparent PNG garment assets on a Canvas, and handle camera/device/model loading and errors. Stop media tracks and dispose the pose detector on unmount. |
-| Route and navigation | Keep the `/fittingroom` route in `front-end/src/App.jsx` and the navigation entry in `front-end/src/components/layout/Sidebar.jsx`; update labels/access rules only if the product decision requires it. |
-| Garment overlay mapping | Define how selected wardrobe items map to body landmarks and overlay anchors. Confirm image URLs are CORS-readable, have transparency, and provide suitable anchor/scale metadata or defaults. |
-| MediaPipe runtime | No MediaPipe package is currently declared. Select and add a supported browser pose package to the V2 frontend manifest; `@mediapipe/tasks-vision` is a candidate. Canvas rendering can use the built-in browser Canvas API and does not require Konva. |
+| `front-end/src/pages/FittingRoom.jsx` | Replace the old single AI-render form/results with a photo picker, multi-slot outfit builder, async task progress, before/after viewport, saved history and high-resolution export. |
+| Route and navigation | Keep a compatible legacy route if needed, but route users to the new Try-On Studio. The new V2 implementation uses `/try-on`; `/fitting-room` redirects there. |
+| Try-on provider | Add an `ITryOnProvider` service contract and strategy selection for `SEQUENTIAL_CHAIN` and `SINGLE_PASS_MULTI`. Use a mock provider for UI/queue validation until a production provider is intentionally selected and configured. |
+| Background processing | Enqueue try-on tasks through BullMQ/Redis and expose task status to the client. Do not call an image model synchronously from a route or controller. |
+| 3D extension | Store nullable `model_3d_url` and `render_mode` now; keep the 3D viewer and image-to-3D service as explicit stubs until a conversion provider is selected. |
 
 ## Dependency cleanup
 
@@ -77,22 +82,22 @@ Remove the `/api/v1/fitting` mount and `./workers/vton.worker.js` import from th
 | `konva`, `react-konva` | Remove | No source imports found. Not needed for direct Canvas API drawing. |
 | `react-apple-login` | Remove | No source imports found. |
 | `@react-oauth/google` | Review; likely remove if retaining current Google Identity script integration | `main.jsx` uses `GoogleOAuthProvider`, but `Dangnhap.jsx` loads the Google Identity script directly. Keep only if V2 standardizes on this package. |
-| MediaPipe package | Add to V2, not remove | Not currently present. Choose the supported package/runtime and pin compatible versions during implementation. |
+| `@mediapipe/tasks-vision` | Remove if present | The selected v1 is photo-based multi-garment try-on, not webcam pose overlay. It is not required by the new app. |
 
 ### Backend
 
 | Dependency | Recommendation | Evidence/condition |
 |---|---|---|
-| `bullmq` | Remove if no other queued jobs remain | Current observed queue use is the VTON fitting controller/worker. |
+| `bullmq` | Keep in V2 | The photo-based try-on workflow uses an asynchronous queue and worker. |
 | `mongoose` | Remove if no MongoDB-backed V2 feature remains | Current observed model use is `VirtualTryOn`. |
-| `replicate` | Remove only if standalone background removal is not retained | Current worker uses Replicate for RMBG as well as the old rendering flow. |
+| `replicate` | Remove from the old try-on stack | Current legacy worker uses it for RMBG and the old rendering flow; V2 background removal is browser-side and no production try-on adapter is configured yet. |
 | `@qdrant/js-client-rest` | Remove unless semantic/vector search is implemented in V2 | Current code connects/pings Qdrant, but no active search behavior was found in the reviewed application source. |
 | `amqplib` | Remove | No application imports found. |
 | `apple-signin-auth` | Remove | No application imports found. |
 | `google-auth-library` | Remove | No application imports found. |
 | `ioredis` | Remove if BullMQ/Redis use is removed | No direct application import found; it is queue infrastructure/dependency. |
 
-Remove MongoDB, Qdrant and Redis services/volumes from `back-end/docker-compose.yml` only if no remaining V2 feature uses them. Retain MySQL. Do not remove runtime dependencies simply because they are transitive; update `package.json` and lockfiles with the package manager when implementing V2.
+Remove MongoDB and Qdrant services/volumes from the old deployment if no other feature uses them. Keep Redis in V2 for BullMQ, and retain MySQL for users, wardrobe metadata, image URLs and try-on history. Do not remove runtime dependencies simply because they are transitive; update manifests and lockfiles with the package manager.
 
 ### Dependencies observed in active source; generally retain if their features remain
 

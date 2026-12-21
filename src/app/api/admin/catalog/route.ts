@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin, sameOriginFailure } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
+import type { WardrobeCategory } from "@/lib/wardrobe-types";
 
 export const runtime = "nodejs";
 
@@ -14,18 +15,20 @@ interface CatalogItemRow extends RowDataPacket {
   id: string;
   name: string;
   brand: string | null;
-  category: "top" | "bottom" | "shoes" | "acc";
+  category: WardrobeCategory;
   styleTag: string | null;
   imageUrl: string;
+  model3dUrl: string | null;
   createdAt: Date;
 }
 
 interface WardrobeSourceRow extends RowDataPacket {
   id: string;
   name: string;
-  category: "top" | "bottom" | "shoes" | "acc";
+  category: WardrobeCategory;
   styleTag: string | null;
   imageUrl: string;
+  model3dUrl: string | null;
   backgroundRemoved: number;
 }
 
@@ -36,7 +39,7 @@ export async function GET(request: NextRequest) {
 
     const [items] = await getDb().execute<CatalogItemRow[]>(
       `SELECT id, name, brand, category, style_tag AS styleTag,
-              image_url AS imageUrl, created_at AS createdAt
+              image_url AS imageUrl, model_3d_url AS model3dUrl, created_at AS createdAt
        FROM catalog_items ORDER BY created_at DESC LIMIT 100`,
     );
     return NextResponse.json({ items });
@@ -59,7 +62,7 @@ export async function POST(request: NextRequest) {
     const item = catalogItemSchema.parse(raw);
     const [sourceRows] = await getDb().execute<WardrobeSourceRow[]>(
       `SELECT id, name, category, style_tag AS styleTag, image_url AS imageUrl,
-              background_removed AS backgroundRemoved
+              model_3d_url AS model3dUrl, background_removed AS backgroundRemoved
        FROM wardrobe_items
        WHERE id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1`,
       [item.wardrobeItemId, auth.user.id],
@@ -75,8 +78,8 @@ export async function POST(request: NextRequest) {
     const id = randomUUID();
     await getDb().execute(
       `INSERT INTO catalog_items
-        (id, name, brand, category, style_tag, image_url, background_removed)
-       VALUES (?, ?, ?, ?, ?, ?, TRUE)`,
+        (id, name, brand, category, style_tag, image_url, model_3d_url, background_removed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
       [
         id,
         source.name,
@@ -84,6 +87,7 @@ export async function POST(request: NextRequest) {
         source.category,
         source.styleTag,
         source.imageUrl,
+        source.model3dUrl,
       ],
     );
     return NextResponse.json({ id }, { status: 201 });

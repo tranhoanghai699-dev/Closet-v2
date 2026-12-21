@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
 
     const [items] = await getDb().execute(
       `SELECT id, name, category, style_tag AS styleTag, image_url AS imageUrl,
+              model_3d_url AS model3dUrl,
               background_removed AS backgroundRemoved, created_at AS createdAt
        FROM wardrobe_items
        WHERE ${filters.join(" AND ")}
@@ -127,6 +128,7 @@ export async function POST(request: NextRequest) {
           id: itemId,
           ...fields,
           imageUrl: cloudImage.secure_url,
+          model3dUrl: null,
           backgroundRemoved: true,
         },
       },

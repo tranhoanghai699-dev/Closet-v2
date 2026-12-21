@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireUser, sameOriginFailure } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
+import type { WardrobeCategory } from "@/lib/wardrobe-types";
 
 export const runtime = "nodejs";
 
@@ -13,9 +14,10 @@ const bodySchema = z.object({ catalogId: z.uuid() }).strict();
 interface CatalogItemRow extends RowDataPacket {
   id: string;
   name: string;
-  category: "top" | "bottom" | "shoes" | "acc";
+  category: WardrobeCategory;
   styleTag: string | null;
   imageUrl: string;
+  model3dUrl: string | null;
   backgroundRemoved: number;
 }
 
@@ -42,7 +44,7 @@ export async function POST(request: NextRequest) {
       await connection.beginTransaction();
       const [catalogRows] = await connection.execute<CatalogItemRow[]>(
         `SELECT id, name, category, style_tag AS styleTag, image_url AS imageUrl,
-                background_removed AS backgroundRemoved
+                model_3d_url AS model3dUrl, background_removed AS backgroundRemoved
          FROM catalog_items WHERE id = ? FOR UPDATE`,
         [catalogId],
       );
@@ -71,8 +73,8 @@ export async function POST(request: NextRequest) {
       const itemId = randomUUID();
       await connection.execute(
         `INSERT INTO wardrobe_items
-          (id, user_id, catalog_id, name, category, style_tag, image_url, background_removed)
-         VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
+          (id, user_id, catalog_id, name, category, style_tag, image_url, model_3d_url, background_removed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
         [
           itemId,
           auth.user.id,
@@ -81,6 +83,7 @@ export async function POST(request: NextRequest) {
           catalogItem.category,
           catalogItem.styleTag,
           catalogItem.imageUrl,
+          catalogItem.model3dUrl,
         ],
       );
       await connection.commit();

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { categories, categoryLabels } from "@/lib/wardrobe-types";
+import { categoryLabels, mixMatchCategories } from "@/lib/wardrobe-types";
 import type { WardrobeCategory, WardrobeItem } from "@/lib/wardrobe-types";
 
 type Slot = "top" | "bottom" | "shoes" | "acc1" | "acc2";
@@ -32,6 +32,8 @@ export default function MixMatchPage() {
   const [enabledCategories, setEnabledCategories] = useState<Record<WardrobeCategory, boolean>>({
     top: true,
     bottom: true,
+    outerwear: false,
+    full_body: false,
     shoes: true,
     acc: true,
   });
@@ -229,7 +231,7 @@ export default function MixMatchPage() {
           <h3 className="text-sm font-semibold text-stone-900">Tùy chọn phối</h3>
           <p className="mt-1 text-xs leading-5 text-stone-500">Bật danh mục muốn đổi khi phối ngẫu nhiên.</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {categories.map((category) => (
+            {mixMatchCategories.map((category) => (
               <button
                 key={category}
                 type="button"
@@ -272,7 +274,7 @@ export default function MixMatchPage() {
             <p className="mt-4 text-sm leading-6 text-stone-600">Thêm trang phục vào tủ đồ để bắt đầu phối.</p>
           ) : (
             <div className="mt-4 max-h-[560px] space-y-6 overflow-y-auto pr-1">
-              {categories.map((category) => {
+              {mixMatchCategories.map((category) => {
                 const items = filteredWardrobe.filter((item) => item.category === category);
                 if (items.length === 0) return null;
                 return (

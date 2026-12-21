@@ -11,6 +11,7 @@ import type { RowDataPacket } from "mysql2";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
 import type { AuthUser } from "@/lib/auth-types";
+import { ensureTryOnSchema } from "@/lib/try-on-schema";
 
 const sessionCookieName = "closet_session";
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
@@ -324,6 +325,7 @@ export async function ensureAuthReady() {
   if (!globalForAuth.closetAuthReady) {
     globalForAuth.closetAuthReady = (async () => {
       await migrateAuthSchema();
+      await ensureTryOnSchema();
       await seedInitialAdmin();
     })();
   }

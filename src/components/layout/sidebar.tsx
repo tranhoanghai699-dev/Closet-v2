@@ -8,7 +8,7 @@ const primaryNavigation = [
   { href: "/", label: "Trang chủ", short: "01" },
   { href: "/wardrobe", label: "Tủ đồ", short: "02" },
   { href: "/mix-match", label: "Mix & Match", short: "03" },
-  { href: "/fitting-room", label: "Thử đồ realtime", short: "04" },
+  { href: "/try-on", label: "Try-On Studio", short: "04" },
   { href: "/search", label: "Khám phá", short: "05" },
   { href: "/settings", label: "Cài đặt", short: "06" },
 ];

@@ -49,6 +49,18 @@ services:
       timeout: 2s
       retries: 30
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   web:
     build:
       context: .
@@ -61,6 +73,11 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       DB_NAME: closet_v2
       DB_SSL_CA: /run/mysql-certs/ca.pem
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      USE_MOCK_AI: ${USE_MOCK_AI:-true}
+      TRYON_STRATEGY: ${TRYON_STRATEGY:-SEQUENTIAL_CHAIN}
+      MOCK_AI_STEP_DELAY_MS: ${MOCK_AI_STEP_DELAY_MS:-1200}
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:?Set INITIAL_ADMIN_EMAIL in .env}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?Set INITIAL_ADMIN_PASSWORD in .env}
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:?Set CLOUDINARY_CLOUD_NAME in .env}
@@ -75,6 +92,9 @@ services:
         condition: service_healthy
       mysql-ca-export:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   mysql_data:
+  redis_data:

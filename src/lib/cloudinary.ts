@@ -78,6 +78,35 @@ export const uploadUserAvatar = (image: Buffer): Promise<UploadApiResponse> => {
   });
 };
 
+export const uploadPersonImage = (image: Buffer): Promise<UploadApiResponse> => {
+  configureCloudinary();
+
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "closet-v2/person-images",
+        resource_type: "image",
+        use_filename: false,
+        unique_filename: true,
+        allowed_formats: ["jpg", "png", "webp"],
+      },
+      (error, result) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        if (!result) {
+          reject(new Error("Cloudinary returned no person image result."));
+          return;
+        }
+        resolve(result);
+      },
+    );
+
+    stream.end(image);
+  });
+};
+
 export const removeCloudinaryImage = async (publicId: string) => {
   configureCloudinary();
   const result = await cloudinary.uploader.destroy(publicId, {

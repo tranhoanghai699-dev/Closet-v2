@@ -13,11 +13,19 @@ export const errorResponse = (error: unknown) => {
     error instanceof Error &&
     (error.message.startsWith("Cloudinary is not configured") ||
       error.message.startsWith("DB_") ||
-      error.message.startsWith("INITIAL_ADMIN_"))
+      error.message.startsWith("INITIAL_ADMIN_") ||
+      error.message.startsWith("USE_MOCK_AI") ||
+      error.message.startsWith("TRYON_STRATEGY") ||
+      error.message.startsWith("MOCK_AI_STEP_DELAY_MS") ||
+      error.message.startsWith("No production try-on provider"))
   ) {
     console.error("[API] Missing service configuration:", error.message);
     return NextResponse.json(
-      { error: "Image storage or database is not configured." },
+      {
+        error: error.message.startsWith("No production try-on provider")
+          ? error.message
+          : "A required service is not configured correctly.",
+      },
       { status: 503 },
     );
   }
