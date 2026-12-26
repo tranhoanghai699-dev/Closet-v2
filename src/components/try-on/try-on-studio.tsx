@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WardrobeItem } from "@/lib/wardrobe-types";
 import { categoryLabels } from "@/lib/wardrobe-types";
 import type { TryOnGarment, TryOnSlot, TryOnStrategy } from "@/services/tryOn/types";
@@ -38,13 +38,37 @@ type HistoryEntry = TryOnTask & { garments: TryOnGarment[] };
 type TryOnSelection = Partial<Record<TryOnSlot, WardrobeItem>>;
 
 const personPhotoMaxBytes = 15 * 1024 * 1024;
+const maxTaskPollRetries = 5;
 const slotOrder: Record<TryOnSlot, number> = {
   bottom: 10,
   top: 20,
   full_body: 20,
   outerwear: 30,
+  hat: 40,
+  bag: 50,
+  shoes: 60,
 };
-const slotOrderList: TryOnSlot[] = ["top", "bottom", "outerwear", "full_body"];
+const slotOrderList: TryOnSlot[] = ["top", "bottom", "outerwear", "full_body", "hat", "bag", "shoes"];
+const slotFilters: Array<{ value: "all" | TryOnSlot; label: string }> = [
+  { value: "all", label: "Tất cả" },
+  { value: "top", label: "Áo" },
+  { value: "bottom", label: "Quần" },
+  { value: "hat", label: "Mũ" },
+  { value: "bag", label: "Túi" },
+  { value: "shoes", label: "Giày" },
+  { value: "outerwear", label: "Áo khoác" },
+  { value: "full_body", label: "Đầm / set" },
+];
+const primaryDockSlots: TryOnSlot[] = ["top", "bottom", "hat", "bag", "shoes"];
+const shortSlotLabels: Record<TryOnSlot, string> = {
+  top: "TOP",
+  bottom: "BOTTOM",
+  outerwear: "OUTERWEAR",
+  full_body: "FULL BODY",
+  hat: "HAT",
+  bag: "BAG",
+  shoes: "SHOES",
+};
 const errorMessage = (body: { error?: string; details?: string[] }) =>
   body.details?.join(" ") || body.error || "Đã xảy ra lỗi. Vui lòng thử lại.";
 
@@ -68,8 +92,8 @@ async function inspectPersonPhoto(file: File) {
     if (bitmap.width < 400 || bitmap.height < 400 || bitmap.width > 8000 || bitmap.height > 8000) {
       throw new Error("Ảnh cần có mỗi chiều từ 400 đến 8000 pixel.");
     }
-    if (aspectRatio < 0.2 || aspectRatio > 2.2) {
-      throw new Error("Tỷ lệ ảnh cần nằm trong khoảng 1:5 đến 2.2:1.");
+    if (aspectRatio < 0.26 || aspectRatio > 2.2) {
+      throw new Error("Tỷ lệ ảnh cần nằm trong khoảng 0.26:1 đến 2.2:1.");
     }
 
     const warnings: string[] = [];
@@ -135,10 +159,12 @@ export default function TryOnStudio() {
   const [selectedPerson, setSelectedPerson] = useState<PersonImage | null>(null);
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [selection, setSelection] = useState<TryOnSelection>({});
+  const [activeSlot, setActiveSlot] = useState<"all" | TryOnSlot>("all");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [task, setTask] = useState<TryOnTask | null>(null);
   const [taskGarments, setTaskGarments] = useState<TryOnGarment[]>([]);
   const [taskId, setTaskId] = useState("");
+  const [pollRetryNonce, setPollRetryNonce] = useState(0);
   const [photoName, setPhotoName] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
@@ -148,23 +174,25 @@ export default function TryOnStudio() {
   const [loadingData, setLoadingData] = useState(true);
   const [loadingError, setLoadingError] = useState("");
   const [startingTask, setStartingTask] = useState(false);
+  const [pollConnectionLost, setPollConnectionLost] = useState(false);
   const [taskError, setTaskError] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const submissionLockRef = useRef(false);
 
   const selectedGarments = useMemo(
     () => Object.values(selection).filter((item): item is WardrobeItem => Boolean(item))
       .sort((left, right) => slotOrder[left.category as TryOnSlot] - slotOrder[right.category as TryOnSlot]),
     [selection],
   );
-  const garmentGroups = useMemo(
-    () => slotOrderList.map((slot) => ({
-      slot,
-      label: categoryLabels[slot],
-      items: wardrobe.filter((item) => item.category === slot),
-    })),
-    [wardrobe],
+  const visibleGarments = useMemo(
+    () => activeSlot === "all"
+      ? wardrobe
+      : wardrobe.filter((item) => item.category === activeSlot),
+    [activeSlot, wardrobe],
   );
+  const taskInProgress = task?.status === "queued" || task?.status === "processing";
+  const historyLocked = startingTask || taskInProgress;
 
   const loadStudioData = useCallback(async (signal?: AbortSignal) => {
     const [peopleResponse, wardrobeResponse, historyResponse] = await Promise.all([
@@ -202,35 +230,45 @@ export default function TryOnStudio() {
   useEffect(() => {
     if (!taskId) return;
     let active = true;
-    let timeout: ReturnType<typeof setTimeout>;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let retryCount = 0;
     const poll = async () => {
       try {
         const response = await fetch(`/api/try-on/tasks/${taskId}`, { cache: "no-store" });
         const body = await responseJson<{ task: TryOnTask; garments: TryOnGarment[] }>(response);
         if (!active) return;
+        retryCount = 0;
+        setPollConnectionLost(false);
         setTask(body.task);
         setTaskGarments(body.garments);
         if (body.task.status === "completed") {
+          submissionLockRef.current = false;
           setSavedMessage("");
           return;
         }
         if (body.task.status === "failed") {
+          submissionLockRef.current = false;
           setTaskError(body.task.errorMessage ?? "Tác vụ thử đồ thất bại.");
           return;
         }
         timeout = setTimeout(() => void poll(), 900);
       } catch (error) {
-        if (active) {
-          setTaskError(error instanceof Error ? error.message : "Không thể cập nhật tiến trình.");
+        if (!active) return;
+        retryCount += 1;
+        if (retryCount <= maxTaskPollRetries) {
+          timeout = setTimeout(() => void poll(), 1000 * 2 ** (retryCount - 1));
+          return;
         }
+        setPollConnectionLost(true);
+        setTaskError(error instanceof Error ? error.message : "Không thể cập nhật tiến trình.");
       }
     };
     void poll();
     return () => {
       active = false;
-      clearTimeout(timeout);
+      if (timeout) clearTimeout(timeout);
     };
-  }, [taskId]);
+  }, [pollRetryNonce, taskId]);
 
   useEffect(
     () => () => {
@@ -239,9 +277,7 @@ export default function TryOnStudio() {
     [photoPreview],
   );
 
-  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = "";
+  const handlePhotoFile = async (file: File | null) => {
     setPhotoError("");
     setPhotoWarnings([]);
     if (!file) return;
@@ -260,6 +296,18 @@ export default function TryOnStudio() {
       setPhotoPreview("");
       setPhotoError(error instanceof Error ? error.message : "Ảnh không hợp lệ.");
     }
+  };
+
+  const handlePhotoChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = "";
+    await handlePhotoFile(file);
+  };
+
+  const handlePhotoDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const file = event.dataTransfer.files[0] ?? null;
+    void handlePhotoFile(file);
   };
 
   const uploadPersonPhoto = async () => {
@@ -307,27 +355,61 @@ export default function TryOnStudio() {
   };
 
   const startTryOn = async () => {
-    if (!selectedPerson || selectedGarments.length === 0) return;
+    if (
+      submissionLockRef.current ||
+      taskInProgress ||
+      !selectedPerson ||
+      selectedGarments.length === 0
+    ) {
+      return;
+    }
+    submissionLockRef.current = true;
+    const person = selectedPerson;
+    const garments = selectedGarments.map(toTryOnGarment);
+    const optimisticTask: TryOnTask = {
+      id: "submitting",
+      status: "queued",
+      provider: "AI",
+      strategy: "SEQUENTIAL_CHAIN",
+      modelVersion: "pending",
+      progressPercent: 0,
+      currentStepLabel: "Đang gửi tác vụ thử đồ...",
+      personImageUrl: person.imageUrl,
+      personWidth: person.width,
+      personHeight: person.height,
+      resultImageUrl: null,
+      renderMode: "2d",
+      model3dUrl: null,
+      errorMessage: null,
+      savedAt: null,
+    };
     setStartingTask(true);
     setTaskError("");
     setSavedMessage("");
-    setTask(null);
+    setPollConnectionLost(false);
+    setTask(optimisticTask);
     setTaskId("");
-    setTaskGarments(selectedGarments.map(toTryOnGarment));
+    setTaskGarments(garments);
+    let acceptedTask = false;
     try {
       const response = await fetch("/api/try-on", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          personImageId: selectedPerson.id,
+          personImageId: person.id,
           garmentIds: selectedGarments.map((item) => item.id),
         }),
       });
       const body = await responseJson<{ taskId: string }>(response);
+      acceptedTask = true;
+      setTask({ ...optimisticTask, id: body.taskId, currentStepLabel: "Đang chờ xử lý..." });
       setTaskId(body.taskId);
     } catch (error) {
+      setTask(null);
+      setTaskId("");
       setTaskError(error instanceof Error ? error.message : "Không thể bắt đầu thử đồ.");
     } finally {
+      if (!acceptedTask) submissionLockRef.current = false;
       setStartingTask(false);
     }
   };
@@ -350,222 +432,312 @@ export default function TryOnStudio() {
   };
 
   const openHistory = (entry: HistoryEntry) => {
+    if (submissionLockRef.current || taskInProgress) return;
+    submissionLockRef.current = entry.status === "queued" || entry.status === "processing";
     setTask(entry);
     setTaskGarments(entry.garments);
     setTaskId(entry.id);
     setSavedMessage("");
     setTaskError("");
+    setPollConnectionLost(false);
+  };
+
+  const retryTaskPolling = () => {
+    setPollConnectionLost(false);
+    setTaskError("");
+    setPollRetryNonce((current) => current + 1);
   };
 
   const activeTaskGarments = task ? taskGarments : [];
 
   return (
-    <div className="space-y-8">
-      <section className="border-b border-stone-200 pb-7">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">Virtual try-on · v1</p>
-        <h2 className="mt-2 text-3xl font-medium tracking-tight text-stone-900">Try-On Studio</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-stone-600">
-          Chọn ảnh người mẫu, phối nhiều lớp trang phục và theo dõi tiến trình tạo ảnh. Ảnh và tủ đồ của bạn được phân quyền theo tài khoản.
-        </p>
-      </section>
-
-      {loadingError && <p role="alert" className="text-sm text-red-800">{loadingError}</p>}
+    <div className="tryon-shell">
+      {loadingError && <p role="alert" className="border-b border-red-300 px-5 py-2 text-sm text-red-800">{loadingError}</p>}
       {loadingData ? (
-        <p className="py-12 text-sm text-stone-500">Đang tải ảnh mẫu và trang phục...</p>
+        <p className="px-6 py-12 text-sm text-[var(--app-muted)]">Đang tải ảnh mẫu và trang phục...</p>
       ) : (
-        <div className="grid items-start gap-8 2xl:grid-cols-[minmax(270px,0.72fr)_minmax(320px,0.9fr)_minmax(380px,1.35fr)]">
-          <section aria-labelledby="person-image-title" className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-500">01 · Người mẫu</p>
-            <h3 id="person-image-title" className="mt-1 text-lg font-semibold text-stone-900">Ảnh người mẫu</h3>
-            {selectedPerson ? (
-              <div className="mt-4">
-                <div className="relative flex max-h-[420px] min-h-64 items-center justify-center bg-stone-100">
-                  <Image src={selectedPerson.imageUrl} alt={selectedPerson.name} width={720} height={960} unoptimized className="max-h-[420px] w-full object-contain" />
-                </div>
-                <div className="mt-3 flex items-center justify-between gap-3">
-                  <p className="truncate text-sm font-medium text-stone-800">{selectedPerson.name}</p>
-                  <div className="flex shrink-0 gap-3">
-                    <button type="button" onClick={() => fileInputRef.current?.click()} className="text-xs text-stone-600 underline underline-offset-2">
-                      Tải ảnh mới
+        <div className="tryon-workspace">
+          <aside aria-labelledby="outfit-builder-title" className="tryon-wardrobe-panel studio-scroll">
+            <div className="mb-5 flex items-end justify-between gap-3">
+              <div>
+                <p className="studio-mono text-[var(--app-muted)]">Wardrobe / 01</p>
+                <h2 id="outfit-builder-title" className="mt-1 text-xl font-semibold tracking-[-0.03em] text-[var(--app-fg)]">
+                  Chọn trang phục
+                </h2>
+              </div>
+              <span className="studio-mono text-[var(--app-muted)]">{wardrobe.length} món</span>
+            </div>
+
+            <div className="studio-scroll -mx-1 flex gap-1 overflow-x-auto px-1 pb-3">
+              {slotFilters.map((filter) => {
+                const count = filter.value === "all"
+                  ? wardrobe.length
+                  : wardrobe.filter((item) => item.category === filter.value).length;
+                const active = activeSlot === filter.value;
+                return (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setActiveSlot(filter.value)}
+                    className={`shrink-0 rounded-full border px-3 py-2 text-[11px] ${
+                      active
+                        ? "border-[var(--app-active-border)] bg-[var(--app-cta-bg)] text-[var(--app-cta-fg)]"
+                        : "border-[var(--app-hairline)] text-[var(--app-muted)]"
+                    }`}
+                  >
+                    {filter.label} <span className="ml-1 opacity-70">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {visibleGarments.length === 0 ? (
+              <div className="mt-6 border-t border-[var(--app-hairline)] py-8">
+                <p className="text-sm text-[var(--app-fg)]">Chưa có món trong danh mục này.</p>
+                <p className="mt-1 text-xs leading-5 text-[var(--app-muted)]">Thêm trang phục từ Tủ đồ để bắt đầu tạo set.</p>
+              </div>
+            ) : (
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+                {visibleGarments.map((item) => {
+                  const slot = item.category as TryOnSlot;
+                  const selected = selection[slot]?.id === item.id;
+                  return (
+                    <li key={item.id} className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleGarment(item)}
+                        aria-pressed={selected}
+                        className="studio-product-card group relative block w-full overflow-hidden rounded-xl p-2 text-left"
+                      >
+                        <span className="relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-lg bg-[var(--app-card)]">
+                          <Image
+                            src={item.imageUrl}
+                            alt={item.name}
+                            width={240}
+                            height={320}
+                            unoptimized
+                            loading="lazy"
+                            className="studio-product-image h-full w-full p-2 object-contain"
+                          />
+                          <span className="studio-mono absolute bottom-2 left-2 rounded-full bg-[var(--app-panel)]/90 px-2 py-1 text-[8px] text-[var(--app-muted)]">
+                            {shortSlotLabels[slot]}
+                          </span>
+                          {selected && (
+                            <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-[var(--app-cta-bg)] text-[var(--app-cta-fg)]" aria-label="Đã chọn">
+                              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3.5">
+                                <path d="m3.5 8 3 3 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-2 block truncate text-[11px] font-medium text-[var(--app-fg)]">{item.name}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </aside>
+
+          <section aria-label="Try-On Studio" className="tryon-stage-column studio-scroll">
+            <div
+              className={`tryon-person-source ${selectedPerson || photoPreview ? "mb-3" : "mb-3 min-h-[112px] border-dashed"}`}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={handlePhotoDrop}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => void handlePhotoChange(event)}
+                className="sr-only"
+              />
+              {photoPreview && photoFile ? (
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <Image src={photoPreview} alt="Xem trước ảnh người mẫu mới" width={56} height={72} unoptimized className="h-[72px] w-14 rounded-md bg-[var(--app-card)] object-contain" />
+                  <div className="min-w-0 flex-1">
+                    <p className="studio-mono text-[var(--app-muted)]">Ảnh mới · kiểm tra</p>
+                    <label className="mt-1 block">
+                      <span className="sr-only">Tên ảnh</span>
+                      <input
+                        value={photoName}
+                        maxLength={120}
+                        onChange={(event) => setPhotoName(event.target.value)}
+                        className="w-full border-b border-[var(--app-hairline)] bg-transparent py-1 text-sm text-[var(--app-fg)] outline-none"
+                      />
+                    </label>
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[var(--app-muted)]">
+                      {photoWarnings.join(" ") || "Kiểm tra ảnh trước khi lưu vào thư viện."}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col gap-2">
+                    <button type="button" onClick={() => void uploadPersonPhoto()} disabled={uploadingPhoto} className="rounded-full bg-[var(--app-cta-bg)] px-3 py-2 text-[11px] font-medium text-[var(--app-cta-fg)] disabled:opacity-50">
+                      {uploadingPhoto ? "Đang lưu..." : "Lưu ảnh"}
                     </button>
-                    <button type="button" onClick={() => setSelectedPerson(null)} className="text-xs text-stone-600 underline underline-offset-2">
-                      Bỏ chọn
+                    <button type="button" onClick={() => fileInputRef.current?.click()} className="text-[11px] text-[var(--app-muted)]">
+                      Chọn ảnh khác
                     </button>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="mt-4 grid min-h-48 w-full place-items-center border border-dashed border-stone-300 bg-stone-100 px-5 text-center hover:bg-stone-200/60"
-              >
-                <span>
-                  <span className="block text-sm font-medium text-stone-800">Tải ảnh người mẫu</span>
-                  <span className="mt-1 block text-xs text-stone-500">JPEG, PNG hoặc WebP · tối đa 15 MB</span>
-                </span>
-              </button>
-            )}
-
-            <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void handlePhotoChange(event)} className="sr-only" />
-            {photoPreview && photoFile && (
-              <div className="mt-4 space-y-3">
-                <div className="flex max-h-52 justify-center bg-stone-100 p-3">
-                  <Image src={photoPreview} alt="Xem trước ảnh người mẫu mới" width={320} height={420} unoptimized className="max-h-44 w-full object-contain" />
-                </div>
-                <label className="block text-xs font-medium text-stone-700">
-                  Tên ảnh
-                  <input value={photoName} maxLength={120} onChange={(event) => setPhotoName(event.target.value)} className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm" />
-                </label>
-                {photoWarnings.map((warning) => (
-                  <p key={warning} className="text-xs leading-5 text-amber-900">{warning}</p>
-                ))}
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => void uploadPersonPhoto()} disabled={uploadingPhoto} className="rounded-full bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-50">
-                    {uploadingPhoto ? "Đang lưu..." : "Lưu ảnh vào thư viện"}
+              ) : selectedPerson ? (
+                <>
+                  <Image src={selectedPerson.imageUrl} alt={selectedPerson.name} width={48} height={64} unoptimized className="h-16 w-12 rounded-md bg-[var(--app-card)] object-contain" />
+                  <div className="min-w-0 flex-1">
+                    <p className="studio-mono text-[var(--app-muted)]">Ảnh người mẫu</p>
+                    <p className="mt-1 truncate text-sm font-medium text-[var(--app-fg)]">{selectedPerson.name}</p>
+                  </div>
+                  <button type="button" onClick={() => fileInputRef.current?.click()} className="shrink-0 rounded-full border border-[var(--app-hairline)] px-3 py-2 text-[11px] text-[var(--app-fg)]">
+                    Tải ảnh
                   </button>
-                  <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-full border border-stone-300 px-4 py-2 text-xs text-stone-700">
-                    Chọn ảnh khác
+                  <button type="button" onClick={() => setSelectedPerson(null)} className="shrink-0 px-2 py-2 text-[11px] text-[var(--app-muted)]">
+                    Bỏ chọn
                   </button>
-                </div>
-              </div>
-            )}
-            {photoError && <p role="alert" className="mt-3 text-sm text-red-800">{photoError}</p>}
-
-            <div className="mt-7 border-t border-stone-200 pt-5">
-              <h4 className="text-sm font-semibold text-stone-800">Thư viện ảnh đã lưu</h4>
-              {personImages.length === 0 ? (
-                <p className="mt-2 text-xs leading-5 text-stone-500">Ảnh bạn tải lên sẽ xuất hiện tại đây để dùng lại.</p>
+                </>
               ) : (
-                <ul className="mt-3 grid grid-cols-3 gap-2">
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="grid min-h-[96px] w-full place-items-center text-center">
+                  <span>
+                    <span className="studio-mono block text-[var(--app-muted)]">Person image · 01</span>
+                    <span className="mt-2 block text-sm font-medium text-[var(--app-fg)]">Thả ảnh vào đây hoặc chọn ảnh người mẫu</span>
+                    <span className="mt-1 block text-[11px] text-[var(--app-muted)]">JPEG, PNG hoặc WebP · tối đa 15 MB · nên dùng ảnh rõ toàn thân</span>
+                  </span>
+                </button>
+              )}
+              {photoError && <p role="alert" className="mt-2 w-full text-xs text-red-700">{photoError}</p>}
+              {personImages.length > 0 && (
+                <ul className="studio-scroll flex max-w-[42vw] gap-2 overflow-x-auto py-1 sm:max-w-[50vw] lg:max-w-[34vw]">
                   {personImages.map((person) => (
-                    <li key={person.id}>
-                      <button type="button" onClick={() => setSelectedPerson(person)} aria-pressed={selectedPerson?.id === person.id} className={`w-full text-left ${selectedPerson?.id === person.id ? "outline outline-2 outline-stone-800 outline-offset-2" : "hover:opacity-80"}`}>
-                        <Image src={person.imageUrl} alt={person.name} width={180} height={220} unoptimized className="aspect-[4/5] w-full bg-stone-100 object-cover" />
-                        <span className="mt-1 block truncate text-[11px] text-stone-600">{person.name}</span>
+                    <li key={person.id} className="w-12 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPerson(person)}
+                        aria-pressed={selectedPerson?.id === person.id}
+                        title={person.name}
+                        className={`block w-full overflow-hidden rounded-md border ${
+                          selectedPerson?.id === person.id ? "border-[var(--app-active-border)]" : "border-[var(--app-hairline)]"
+                        }`}
+                      >
+                        <Image src={person.imageUrl} alt={person.name} width={48} height={64} unoptimized className="aspect-[3/4] w-full bg-[var(--app-card)] object-cover" />
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <p className="mt-4 text-xs leading-5 text-stone-500">
-              Ảnh phù hợp có ánh sáng đều, người mẫu đứng rõ trong khung và không bị che khuất. Cảnh báo độ mờ/tỷ lệ chỉ mang tính tham khảo.
-            </p>
-          </section>
 
-          <section aria-labelledby="outfit-builder-title" className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-500">02 · Outfit Builder</p>
-            <h3 id="outfit-builder-title" className="mt-1 text-lg font-semibold text-stone-900">Chọn set đồ</h3>
-            <p className="mt-1 text-xs leading-5 text-stone-500">
-              Mỗi slot chọn một món; áo khoác được ghép sau lớp trong. Đầm/set nguyên bộ thay áo và quần.
-            </p>
+            {selection.shoes && (
+              <p className="mb-3 text-[11px] text-[var(--app-muted)]">
+                Mẹo: Dùng ảnh chụp toàn thân thấy rõ chân để AI ghép giày chuẩn nhất
+              </p>
+            )}
 
-            <div className="mt-5 space-y-6">
-              {garmentGroups.map((group) => (
-                <div key={group.slot}>
-                  <div className="mb-2 flex items-center justify-between gap-3">
-                    <h4 className="text-sm font-medium text-stone-800">{group.label}</h4>
-                    <span className="text-[11px] text-stone-500">{group.items.length} món</span>
-                  </div>
-                  {group.items.length === 0 ? (
-                    <p className="border-y border-stone-200 py-3 text-xs text-stone-500">Chưa có món trong slot này.</p>
-                  ) : (
-                    <ul className="grid grid-cols-3 gap-2">
-                      {group.items.map((item) => {
-                        const selected = selection[group.slot]?.id === item.id;
-                        return (
-                          <li key={item.id}>
-                            <button type="button" onClick={() => toggleGarment(item)} aria-pressed={selected} className={`w-full text-left ${selected ? "outline outline-2 outline-stone-800 outline-offset-2" : "hover:opacity-80"}`}>
-                              <span className="flex aspect-[4/5] items-center justify-center bg-[#eeebe6] p-2">
-                                <Image src={item.imageUrl} alt={item.name} width={180} height={220} unoptimized className="h-full w-full object-contain" />
-                              </span>
-                              <span className="mt-1 block truncate text-[11px] text-stone-700">{item.name}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-6 border-t border-stone-200 pt-5">
-              <h4 className="text-sm font-semibold text-stone-900">Set đồ đang chọn</h4>
-              {selectedGarments.length === 0 ? (
-                <p className="mt-2 text-xs text-stone-500">Chọn món ở các slot để tạo set nhiều lớp.</p>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {selectedGarments.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between gap-3 text-xs">
-                      <span className="truncate text-stone-700">{categoryLabels[item.category]} · {item.name}</span>
-                      <button type="button" onClick={() => toggleGarment(item)} className="shrink-0 text-stone-500 underline underline-offset-2">Bỏ</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <button
-                type="button"
-                onClick={() => void startTryOn()}
-                disabled={!selectedPerson || selectedGarments.length === 0 || startingTask || task?.status === "queued" || task?.status === "processing"}
-                className="mt-5 w-full rounded-full bg-stone-900 px-5 py-3 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {startingTask ? "Đang gửi tác vụ..." : "Thử bộ trang phục này"}
-              </button>
-              {taskError && <p role="alert" className="mt-3 text-sm text-red-800">{taskError}</p>}
-              {savedMessage && <p role="status" className="mt-3 text-sm text-stone-700">{savedMessage}</p>}
-            </div>
-          </section>
-
-          <div className="min-w-0 space-y-7">
             <ResultViewport
               task={task}
               garments={activeTaskGarments}
+              selectedPerson={selectedPerson}
               onSave={saveCurrentTask}
             />
-            {task && (task.status === "queued" || task.status === "processing") && (
-              <section aria-label="Tiến trình xử lý" className="border-t border-stone-200 pt-5">
-                <div className="flex items-center justify-between gap-3">
-                  <p aria-live="polite" className="text-sm font-medium text-stone-800">
-                    {task.currentStepLabel ?? "Đang chờ worker..."}
-                  </p>
-                  <span className="shrink-0 text-xs tabular-nums text-stone-600">{task.progressPercent}%</span>
-                </div>
-                <div className="mt-3 h-1.5 bg-stone-200">
-                  <div className="h-full bg-stone-800 transition-[width] duration-300" style={{ width: `${task.progressPercent}%` }} />
-                </div>
-                <p className="mt-2 text-[11px] text-stone-500">
-                  {task.strategy === "SEQUENTIAL_CHAIN" ? "Ghép từng lớp theo thứ tự mặc" : "Gửi toàn bộ set trong một lượt"}
-                </p>
-              </section>
-            )}
 
-            <section className="border-t border-stone-200 pt-5">
+            <div className="studio-dock sticky bottom-0 z-10 -mx-4 mt-4 rounded-t-2xl p-3 sm:-mx-6 sm:px-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="grid min-w-0 flex-1 grid-cols-5 gap-1">
+                  {primaryDockSlots.map((slot) => {
+                    const item = selection[slot];
+                    return (
+                      <div key={slot} className="studio-dock-slot relative flex min-w-0 flex-col items-center justify-center rounded-lg border border-[var(--app-hairline)] px-1 py-2">
+                        {item ? (
+                          <>
+                            <Image src={item.imageUrl} alt={item.name} width={44} height={44} unoptimized className="size-8 object-contain" />
+                            <span className="studio-mono mt-1 max-w-full truncate text-[7px] text-[var(--app-fg)]">{shortSlotLabels[slot]}</span>
+                            <button
+                              type="button"
+                              aria-label={`Bỏ chọn ${categoryLabels[slot]}`}
+                              onClick={() => toggleGarment(item)}
+                              className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full bg-[var(--app-card)] text-xs text-[var(--app-fg)]"
+                            >
+                              ×
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span aria-hidden="true" className="grid size-8 place-items-center text-lg text-[var(--app-muted)]">＋</span>
+                            <span className="studio-mono mt-1 max-w-full truncate text-[7px] text-[var(--app-muted)]">{shortSlotLabels[slot]}</span>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void startTryOn()}
+                  disabled={!selectedPerson || selectedGarments.length === 0 || startingTask || taskInProgress}
+                  className="min-h-12 rounded-full bg-[var(--app-cta-bg)] px-6 text-sm font-semibold text-[var(--app-cta-fg)] transition-[transform,opacity] duration-300 hover:scale-[1.015] disabled:cursor-not-allowed disabled:opacity-45 sm:min-w-48"
+                >
+                  {startingTask ? "Đang gửi..." : `Mặc thử (${selectedGarments.length} món)`}
+                </button>
+              </div>
+
+              {selectedGarments.some((item) => item.category === "outerwear" || item.category === "full_body") && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {selectedGarments.filter((item) => item.category === "outerwear" || item.category === "full_body").map((item) => (
+                    <button key={item.id} type="button" onClick={() => toggleGarment(item)} className="inline-flex items-center gap-2 rounded-full border border-[var(--app-hairline)] px-2.5 py-1 text-[10px] text-[var(--app-fg)]">
+                      <span className="studio-mono">{shortSlotLabels[item.category as TryOnSlot]}</span>
+                      <span className="max-w-28 truncate">{item.name}</span>
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {taskError && <p role="alert" className="mt-2 text-xs text-red-700">{taskError}</p>}
+              {pollConnectionLost && taskId && (
+                <button
+                  type="button"
+                  onClick={retryTaskPolling}
+                  className="mt-2 text-xs font-medium text-[var(--app-fg)] underline underline-offset-4"
+                >
+                  Thử kết nối lại
+                </button>
+              )}
+              {savedMessage && <p role="status" className="mt-2 text-xs text-[var(--app-muted)]">{savedMessage}</p>}
+            </div>
+
+            <section className="mt-7 border-t border-[var(--app-hairline)] py-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-stone-500">Lịch sử đã lưu</p>
-                  <h3 className="mt-1 text-sm font-semibold text-stone-900">Set đồ thử gần đây</h3>
+                  <p className="studio-mono text-[var(--app-muted)]">Archive / Saved looks</p>
+                  <h3 className="mt-1 text-sm font-semibold text-[var(--app-fg)]">Lịch sử thử đồ</h3>
                 </div>
-                <span className="text-xs text-stone-500">{history.length}</span>
+                <span className="studio-mono text-[var(--app-muted)]">{history.length}</span>
               </div>
+              {historyLocked && (
+                <p className="mt-2 text-xs leading-5 text-[var(--app-muted)]">
+                  Tác vụ đang chạy; lịch sử tạm khóa để giữ nguyên tiến trình.
+                </p>
+              )}
               {history.length === 0 ? (
-                <p className="mt-3 text-xs text-stone-500">Lưu một kết quả để xem lại ở đây.</p>
+                <p className="mt-3 text-xs text-[var(--app-muted)]">Lưu một kết quả để xem lại tại đây.</p>
               ) : (
-                <ul className="mt-3 grid grid-cols-2 gap-3">
+                <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {history.map((entry) => (
                     <li key={entry.id}>
-                      <button type="button" onClick={() => openHistory(entry)} className="w-full border-b border-stone-200 pb-3 text-left hover:opacity-80">
-                        <Image src={entry.personImageUrl} alt="" width={300} height={360} unoptimized className="aspect-[4/5] w-full bg-stone-100 object-cover" />
-                        <span className="mt-2 block truncate text-xs font-medium text-stone-800">{entry.garments.map((garment) => garment.name).join(" · ")}</span>
-                        <span className="mt-1 block text-[11px] text-stone-500">{new Date(entry.savedAt ?? "").toLocaleDateString("vi-VN")}</span>
+                      <button
+                        type="button"
+                        onClick={() => openHistory(entry)}
+                        disabled={historyLocked}
+                        aria-disabled={historyLocked}
+                        className="w-full text-left transition-[transform,opacity] duration-300 hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        <Image src={entry.resultImageUrl ?? entry.personImageUrl} alt="" width={300} height={360} unoptimized className="aspect-[3/4] w-full rounded-lg bg-[var(--app-card)] object-cover" />
+                        <span className="mt-2 block truncate text-xs font-medium text-[var(--app-fg)]">{entry.garments.map((garment) => garment.name).join(" · ")}</span>
+                        <span className="mt-1 block text-[10px] text-[var(--app-muted)]">{new Date(entry.savedAt ?? "").toLocaleDateString("vi-VN")}</span>
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
             </section>
-          </div>
+          </section>
         </div>
       )}
     </div>

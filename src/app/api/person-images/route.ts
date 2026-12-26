@@ -81,22 +81,27 @@ export async function POST(request: NextRequest) {
     } catch {
       return NextResponse.json({ error: "Không đọc được ảnh này." }, { status: 415 });
     }
+    const swapOrientation = [5, 6, 7, 8].includes(dimensions.orientation ?? 1);
+    const width = swapOrientation ? dimensions.height : dimensions.width;
+    const height = swapOrientation ? dimensions.width : dimensions.height;
     if (
       dimensions.type !== expectedType ||
-      dimensions.width < 400 ||
-      dimensions.height < 400 ||
-      dimensions.width > 8000 ||
-      dimensions.height > 8000
+      !width ||
+      !height ||
+      width < 400 ||
+      height < 400 ||
+      width > 8000 ||
+      height > 8000
     ) {
       return NextResponse.json(
         { error: "Ảnh cần đúng định dạng và có mỗi chiều từ 400 đến 8000 pixel." },
         { status: 415 },
       );
     }
-    const aspectRatio = dimensions.width / dimensions.height;
-    if (aspectRatio < 0.2 || aspectRatio > 2.2) {
+    const aspectRatio = width / height;
+    if (aspectRatio < 0.26 || aspectRatio > 2.2) {
       return NextResponse.json(
-        { error: "Tỷ lệ ảnh cần nằm trong khoảng 1:5 đến 2.2:1." },
+        { error: "Tỷ lệ ảnh cần nằm trong khoảng 0.26:1 đến 2.2:1." },
         { status: 400 },
       );
     }
@@ -114,8 +119,8 @@ export async function POST(request: NextRequest) {
           name,
           uploaded.secure_url,
           uploaded.public_id,
-          dimensions.width,
-          dimensions.height,
+          width,
+          height,
           aspectRatio,
         ],
       );
@@ -134,8 +139,8 @@ export async function POST(request: NextRequest) {
           id,
           name,
           imageUrl: uploaded.secure_url,
-          width: dimensions.width,
-          height: dimensions.height,
+          width,
+          height,
           aspectRatio,
         },
       },

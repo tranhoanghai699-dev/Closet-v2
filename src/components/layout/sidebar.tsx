@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import type { AuthUser } from "@/lib/auth-types";
 
 const primaryNavigation = [
@@ -29,6 +30,20 @@ export default function Sidebar({
 }) {
   const pathname = usePathname();
 
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open, onClose]);
+
   const navigationLink = (item: { href: string; label: string; short: string }) => {
     const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`));
     return (
@@ -37,11 +52,7 @@ export default function Sidebar({
         href={item.href}
         onClick={onClose}
         aria-current={active ? "page" : undefined}
-        className={`flex items-center gap-3 border-l-[5px] px-4 py-3 text-sm transition-colors ${
-          active
-            ? "border-stone-900 bg-stone-100 text-stone-950"
-            : "border-transparent text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-        }`}
+        className="app-nav-link flex items-center gap-3 px-4 py-3 text-sm"
       >
         <span className="w-7 text-[10px] font-semibold tracking-wider text-stone-400">{item.short}</span>
         <span className="font-medium">{item.label}</span>
@@ -51,41 +62,46 @@ export default function Sidebar({
 
   return (
     <>
-      {open && (
-        <button
-          type="button"
-          aria-label="Đóng menu"
-          className="fixed inset-0 z-30 bg-stone-950/30 lg:hidden"
-          onClick={onClose}
-        />
-      )}
+      <button
+        type="button"
+        aria-label="Đóng menu"
+        aria-hidden={!open}
+        tabIndex={open ? 0 : -1}
+        className={`fixed inset-0 z-30 bg-black/35 backdrop-blur-[2px] transition-opacity duration-300 ${
+          open ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        onClick={onClose}
+      />
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[min(82vw,280px)] flex-col border-r border-stone-200 bg-[#f7f5f2] transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0 ${
+        aria-label="Menu điều hướng"
+        aria-hidden={!open}
+        inert={!open}
+        className={`app-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(84vw,320px)] flex-col border-r transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="border-b border-stone-200 px-6 py-7">
+        <div className="border-b border-[var(--app-hairline)] px-6 py-6">
           <Link href="/" onClick={onClose} className="inline-flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-full bg-stone-900 text-xs font-semibold tracking-widest text-white">
+            <span className="grid size-9 place-items-center rounded-full bg-[var(--app-cta-bg)] text-xs font-semibold tracking-widest text-[var(--app-cta-fg)]">
               C
             </span>
             <span>
-              <span className="block text-sm font-semibold tracking-wide text-stone-900">CLOSET</span>
-              <span className="mt-0.5 block text-[10px] uppercase tracking-[0.18em] text-stone-500">
+              <span className="block text-sm font-semibold tracking-wide text-[var(--app-fg)]">CLOSET</span>
+              <span className="mt-0.5 block text-[10px] uppercase tracking-[0.18em] text-[var(--app-muted)]">
                 Wardrobe studio
               </span>
             </span>
           </Link>
         </div>
 
-        <nav aria-label="Điều hướng chính" className="flex-1 space-y-1 px-3 py-6">
-          <p className="px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-400">
+        <nav aria-label="Điều hướng chính" className="studio-scroll flex-1 space-y-1 overflow-y-auto px-3 py-6">
+          <p className="studio-mono px-4 pb-2 text-[9px] text-[var(--app-muted)]">
             Không gian của bạn
           </p>
           {primaryNavigation.map(navigationLink)}
           {user.role === "admin" && (
-            <div className="mt-8 border-t border-stone-200 pt-5">
-              <p className="px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-400">
+            <div className="mt-8 border-t border-[var(--app-hairline)] pt-5">
+              <p className="studio-mono px-4 pb-2 text-[9px] text-[var(--app-muted)]">
                 Quản trị
               </p>
               {adminNavigation.map(navigationLink)}
@@ -93,9 +109,9 @@ export default function Sidebar({
           )}
         </nav>
 
-        <div className="border-t border-stone-200 px-6 py-5">
-          <p className="truncate text-sm font-medium text-stone-800">{user.fullName}</p>
-          <p className="mt-1 truncate text-xs text-stone-500">{user.email}</p>
+        <div className="border-t border-[var(--app-hairline)] px-6 py-5">
+          <p className="truncate text-sm font-medium text-[var(--app-fg)]">{user.fullName}</p>
+          <p className="mt-1 truncate text-xs text-[var(--app-muted)]">{user.email}</p>
         </div>
       </aside>
     </>

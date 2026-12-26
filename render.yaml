@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: closet-v2
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: "npm ci && npm run build && cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/"
+    startCommand: node .next/standalone/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: HOSTNAME
+        value: "0.0.0.0"
+      - key: USE_MOCK_AI
+        value: "false"
+      - key: TRYON_PROVIDER
+        value: huggingface
+      - key: TRYON_STRATEGY
+        value: SEQUENTIAL_CHAIN
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_SSL
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: REDIS_URL
+        sync: false
+      - key: HF_SPACE_ID
+        value: franciszzj/Leffa
+      - key: HF_ACCESSORY_SPACE_ID
+        value: linoyts/Qwen-Image-Edit-2511-Fast
+      - key: HF_ACCESSORY_NUM_INFERENCE_STEPS
+        value: "4"
+      - key: HF_TOKEN
+        sync: false
+      - key: INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

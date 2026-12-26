@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { imageSize } from "image-size";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
 import { uploadGarmentPng, removeCloudinaryImage } from "@/lib/cloudinary";
@@ -93,6 +94,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "The uploaded PNG must include an alpha channel." },
         { status: 415 },
+      );
+    }
+    let dimensions: ReturnType<typeof imageSize>;
+    try {
+      dimensions = imageSize(imageBuffer);
+    } catch {
+      return NextResponse.json({ error: "Could not read the uploaded PNG dimensions." }, { status: 415 });
+    }
+    if (
+      !dimensions.width ||
+      !dimensions.height ||
+      dimensions.width > 4000 ||
+      dimensions.height > 4000
+    ) {
+      return NextResponse.json(
+        { error: "The transparent PNG dimensions must not exceed 4000 × 4000 pixels." },
+        { status: 400 },
       );
     }
 

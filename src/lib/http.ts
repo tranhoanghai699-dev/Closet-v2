@@ -15,16 +15,22 @@ export const errorResponse = (error: unknown) => {
       error.message.startsWith("DB_") ||
       error.message.startsWith("INITIAL_ADMIN_") ||
       error.message.startsWith("USE_MOCK_AI") ||
+      error.message.startsWith("GEMINI_API_KEY") ||
+      error.message.startsWith("TRYON_PROVIDER") ||
       error.message.startsWith("TRYON_STRATEGY") ||
       error.message.startsWith("MOCK_AI_STEP_DELAY_MS") ||
+      error.message.startsWith("HF_TOKEN") ||
+      error.message.startsWith("HF_SPACE_ID") ||
       error.message.startsWith("No production try-on provider"))
   ) {
     console.error("[API] Missing service configuration:", error.message);
     return NextResponse.json(
       {
-        error: error.message.startsWith("No production try-on provider")
+        error: error.message.startsWith("GEMINI_API_KEY")
           ? error.message
-          : "A required service is not configured correctly.",
+          : error.message.startsWith("No production try-on provider")
+            ? error.message
+            : "A required service is not configured correctly.",
       },
       { status: 503 },
     );

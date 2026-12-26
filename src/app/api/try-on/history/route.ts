@@ -3,6 +3,7 @@ import type { RowDataPacket } from "mysql2";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
+import type { TryOnSlot } from "@/services/tryOn/types";
 
 export const runtime = "nodejs";
 
@@ -28,7 +29,7 @@ interface HistoryGarmentRow extends RowDataPacket {
   historyId: string;
   name: string;
   imageUrl: string;
-  category: "top" | "bottom" | "outerwear" | "full_body";
+  category: TryOnSlot;
 }
 
 export async function GET(request: NextRequest) {

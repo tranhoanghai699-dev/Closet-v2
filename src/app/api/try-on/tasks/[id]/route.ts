@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireUser, sameOriginFailure } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { errorResponse } from "@/lib/http";
+import type { TryOnSlot } from "@/services/tryOn/types";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,7 @@ interface TaskGarmentRow extends RowDataPacket {
   id: string | null;
   name: string;
   imageUrl: string;
-  category: "top" | "bottom" | "outerwear" | "full_body";
+  category: TryOnSlot;
   layerOrder: number;
   model3dUrl: string | null;
 }

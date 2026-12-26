@@ -3,21 +3,24 @@ export const categories = [
   "bottom",
   "outerwear",
   "full_body",
+  "hat",
+  "bag",
   "shoes",
-  "acc",
 ] as const;
 
-export const mixMatchCategories = ["top", "bottom", "shoes", "acc"] as const;
+export const mixMatchCategories = ["top", "bottom", "hat", "bag", "shoes"] as const;
 
-export type WardrobeCategory = (typeof categories)[number];
+export type WardrobeCategory = (typeof categories)[number] | "acc";
 
 export const categoryLabels: Record<WardrobeCategory, string> = {
   top: "Áo",
   bottom: "Quần / váy",
   outerwear: "Áo khoác",
   full_body: "Đầm / set",
+  hat: "Mũ",
+  bag: "Túi",
   shoes: "Giày",
-  acc: "Phụ kiện",
+  acc: "Phụ kiện cũ",
 };
 
 export type WardrobeItem = {

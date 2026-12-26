@@ -9,6 +9,8 @@ import {
 import type { WardrobeCategory, WardrobeItem } from "@/lib/wardrobe-types";
 
 const styleOptions = ["Casual", "Minimalist", "Streetwear", "Workwear", "Y2K", "Gorpcore"];
+const maxWardrobeImageBytes = 10 * 1024 * 1024;
+const acceptedWardrobeImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 const categoryTabs: Array<{ value: "all" | WardrobeCategory; label: string }> = [
   { value: "all", label: "Tất cả" },
@@ -19,6 +21,39 @@ const categoryTabs: Array<{ value: "all" | WardrobeCategory; label: string }> = 
 ];
 
 type ApiError = { error?: string; details?: string[] };
+
+async function resizeForBackgroundRemoval(file: File) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const longestSide = Math.max(bitmap.width, bitmap.height);
+    if (longestSide <= 1600) return file;
+
+    const scale = 1600 / longestSide;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Trình duyệt không hỗ trợ xử lý ảnh.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    const resizedBlob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Không thể thu nhỏ ảnh đã chọn."));
+        },
+        file.type,
+        file.type === "image/jpeg" ? 0.92 : undefined,
+      );
+    });
+    return new File([resizedBlob], file.name, {
+      type: resizedBlob.type || file.type,
+      lastModified: file.lastModified,
+    });
+  } finally {
+    bitmap.close();
+  }
+}
 
 async function readError(response: Response) {
   const body = (await response.json().catch(() => ({}))) as ApiError;
@@ -92,6 +127,23 @@ export default function WardrobeDashboard() {
     event.target.value = "";
     setFeedback("");
     setTransparentFile(null);
+    if (!file) {
+      setSelectedFile(null);
+      setPreview(null);
+      return;
+    }
+    if (file.size === 0 || file.size > maxWardrobeImageBytes) {
+      setSelectedFile(null);
+      setPreview(null);
+      setFeedback("Ảnh cần có dung lượng từ 1 byte đến 10 MB.");
+      return;
+    }
+    if (!acceptedWardrobeImageTypes.has(file.type)) {
+      setSelectedFile(null);
+      setPreview(null);
+      setFeedback("Chọn ảnh PNG, JPEG hoặc WebP.");
+      return;
+    }
     setSelectedFile(file);
     setPreview(file);
   };
@@ -104,7 +156,8 @@ export default function WardrobeDashboard() {
 
     try {
       const { removeBackground } = await import("@imgly/background-removal");
-      const result = await removeBackground(selectedFile, {
+      const imageForRemoval = await resizeForBackgroundRemoval(selectedFile);
+      const result = await removeBackground(imageForRemoval, {
         model: "small",
         publicPath: new URL("/imgly-background-removal/", window.location.origin).toString(),
         progress: (_key: string, current: number, total: number) => {
@@ -381,7 +434,7 @@ export default function WardrobeDashboard() {
             <ul className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 xl:grid-cols-4">
               {items.map((item) => (
                 <li key={item.id} className="group min-w-0">
-                  <div className="relative flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl bg-[#eeebe6] p-5">
+                  <div className="relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-[#eeebe6] p-5">
                     <Image
                       src={item.imageUrl}
                       alt={item.name}
@@ -432,37 +485,38 @@ export default function WardrobeDashboard() {
         >
           <form
             onSubmit={handleUpdate}
-            className="w-full max-w-md rounded-2xl bg-[#fbfaf8] p-6 shadow-xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--app-hairline)] bg-[var(--app-panel)] p-6 text-[var(--app-fg)] shadow-xl"
             aria-labelledby="edit-item-heading"
           >
             <h2 id="edit-item-heading" className="text-lg font-semibold">Chỉnh sửa món đồ</h2>
-            <label className="mt-5 block text-sm font-medium text-stone-700">
+            <label className="mt-5 block text-sm font-medium text-[var(--app-fg)]">
               Tên
               <input
                 required
                 maxLength={120}
                 value={editingItem.name}
                 onChange={(event) => setEditingItem({ ...editingItem, name: event.target.value })}
-                className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 outline-none focus:border-stone-700"
+                className="mt-1.5 w-full rounded-lg border border-[var(--app-hairline)] bg-[var(--app-card)] px-3 py-2.5 text-[var(--app-fg)] outline-none focus:border-[var(--app-active-border)]"
               />
             </label>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <label className="text-sm font-medium text-stone-700">
+              <label className="text-sm font-medium text-[var(--app-fg)]">
                 Danh mục
                 <select
                   value={editingItem.category}
                   onChange={(event) => setEditingItem({ ...editingItem, category: event.target.value as WardrobeCategory })}
-                  className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5"
+                  className="mt-1.5 w-full rounded-lg border border-[var(--app-hairline)] bg-[var(--app-card)] px-3 py-2.5 text-[var(--app-fg)]"
                 >
+                  {editingItem.category === "acc" && <option value="acc">Phụ kiện cũ · chọn Mũ hoặc Túi</option>}
                   {categories.map((entry) => <option key={entry} value={entry}>{categoryLabels[entry]}</option>)}
                 </select>
               </label>
-              <label className="text-sm font-medium text-stone-700">
+              <label className="text-sm font-medium text-[var(--app-fg)]">
                 Phong cách
                 <select
                   value={editingItem.styleTag ?? ""}
                   onChange={(event) => setEditingItem({ ...editingItem, styleTag: event.target.value || null })}
-                  className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5"
+                  className="mt-1.5 w-full rounded-lg border border-[var(--app-hairline)] bg-[var(--app-card)] px-3 py-2.5 text-[var(--app-fg)]"
                 >
                   <option value="">Chưa chọn</option>
                   {styleOptions.map((style) => <option key={style}>{style}</option>)}
@@ -473,14 +527,14 @@ export default function WardrobeDashboard() {
               <button
                 type="button"
                 onClick={() => setEditingItem(null)}
-                className="rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-medium text-stone-700"
+                className="rounded-lg border border-[var(--app-hairline)] px-4 py-2.5 text-sm font-medium text-[var(--app-fg)]"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={isUpdating}
-                className="rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                className="rounded-lg bg-[var(--app-cta-bg)] px-4 py-2.5 text-sm font-medium text-[var(--app-cta-fg)] disabled:opacity-50"
               >
                 {isUpdating ? "Đang lưu..." : "Lưu thay đổi"}
               </button>

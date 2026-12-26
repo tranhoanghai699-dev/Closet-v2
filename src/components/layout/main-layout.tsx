@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth-gate";
 import Header from "@/components/layout/header";
@@ -11,6 +11,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
 
   useEffect(() => {
     document.documentElement.classList.toggle(
@@ -29,12 +30,13 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   };
 
   return (
-    <div className="min-h-screen lg:flex">
-      <Sidebar user={user} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="min-w-0 flex-1">
+    <div className="min-h-dvh bg-[var(--app-bg)]">
+      <Sidebar user={user} open={sidebarOpen} onClose={closeSidebar} />
+      <div className="min-w-0">
         <Header
           pathname={pathname}
           user={user}
+          menuOpen={sidebarOpen}
           onMenu={() => setSidebarOpen(true)}
           onLogout={handleLogout}
         />
@@ -43,7 +45,13 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
             {logoutError}
           </p>
         )}
-        <main className="mx-auto w-full max-w-[1480px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
+        <main
+          className={
+            pathname === "/try-on"
+              ? "w-full p-0"
+              : "mx-auto w-full max-w-[1480px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10"
+          }
+        >
           {children}
         </main>
       </div>

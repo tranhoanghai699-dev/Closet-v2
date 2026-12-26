@@ -11,8 +11,9 @@ type TryOnSchemaGlobal = typeof globalThis & {
 };
 
 const globalForTryOn = globalThis as TryOnSchemaGlobal;
-const garmentCategories = ["top", "bottom", "outerwear", "full_body", "shoes", "acc"];
-const outfitSlots = ["top", "bottom", "outerwear", "full_body", "shoes", "acc1", "acc2"];
+const garmentCategories = ["top", "bottom", "outerwear", "full_body", "hat", "bag", "shoes", "acc"];
+const outfitSlots = ["top", "bottom", "outerwear", "full_body", "hat", "bag", "shoes", "acc1", "acc2"];
+const tryOnSlots = ["bottom", "top", "full_body", "outerwear", "hat", "bag", "shoes"];
 
 async function extendEnum(table: string, field: string, values: string[]) {
   const [columns] = await getDb().query<ColumnRow[]>(`SHOW COLUMNS FROM ${table}`);
@@ -106,6 +107,7 @@ async function migrateTryOnSchema() {
         FOREIGN KEY (garment_id) REFERENCES wardrobe_items(id) ON DELETE SET NULL
     ) ENGINE=InnoDB`,
   );
+  await extendEnum("tryon_history_garments", "slot", tryOnSlots);
   await getDb().execute(`
     UPDATE tryon_history h
     INNER JOIN person_images p ON p.id = h.person_image_id

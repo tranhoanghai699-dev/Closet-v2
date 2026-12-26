@@ -11,6 +11,9 @@ const slotLabels: Record<TryOnSlot, string> = {
   top: "Áo",
   full_body: "Đầm / set",
   outerwear: "Áo khoác",
+  hat: "Mũ",
+  bag: "Túi",
+  shoes: "Giày",
 };
 
 const wait = (milliseconds: number) =>
@@ -64,20 +67,4 @@ export function resolveTryOnStrategy(value = process.env.TRYON_STRATEGY): TryOnS
   if (value === undefined || value === "") return "SEQUENTIAL_CHAIN";
   if (value === "SEQUENTIAL_CHAIN" || value === "SINGLE_PASS_MULTI") return value;
   throw new Error("TRYON_STRATEGY must be SEQUENTIAL_CHAIN or SINGLE_PASS_MULTI.");
-}
-
-export function createTryOnProvider(): ITryOnProvider {
-  const mockSetting = process.env.USE_MOCK_AI ?? "true";
-  if (mockSetting !== "true" && mockSetting !== "false") {
-    throw new Error("USE_MOCK_AI must be true or false.");
-  }
-  if (mockSetting !== "true") {
-    throw new Error("No production try-on provider is configured. Enable USE_MOCK_AI for local testing.");
-  }
-
-  const configuredDelay = Number(process.env.MOCK_AI_STEP_DELAY_MS ?? 1200);
-  if (!Number.isInteger(configuredDelay) || configuredDelay < 100 || configuredDelay > 30_000) {
-    throw new Error("MOCK_AI_STEP_DELAY_MS must be between 100 and 30000.");
-  }
-  return new MockTryOnProvider(configuredDelay);
 }

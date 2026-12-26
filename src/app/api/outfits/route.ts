@@ -11,9 +11,9 @@ export const runtime = "nodejs";
 const outfitItemsSchema = z.object({
   top: z.uuid(),
   bottom: z.uuid(),
+  hat: z.uuid().optional(),
+  bag: z.uuid().optional(),
   shoes: z.uuid().optional(),
-  acc1: z.uuid().optional(),
-  acc2: z.uuid().optional(),
 }).strict();
 
 const createOutfitSchema = z.object({
@@ -24,9 +24,9 @@ const createOutfitSchema = z.object({
 const expectedCategories = {
   top: "top",
   bottom: "bottom",
+  hat: "hat",
+  bag: "bag",
   shoes: "shoes",
-  acc1: "acc",
-  acc2: "acc",
 } as const;
 
 interface OutfitRow extends RowDataPacket {
@@ -37,17 +37,17 @@ interface OutfitRow extends RowDataPacket {
 
 interface OutfitItemRow extends RowDataPacket {
   outfitId: string;
-  slot: keyof typeof expectedCategories;
+  slot: keyof typeof expectedCategories | "acc1" | "acc2";
   itemId: string;
   itemName: string;
-  category: keyof typeof expectedCategories;
+  category: string;
   styleTag: string | null;
   imageUrl: string;
 }
 
 interface OwnedItemRow extends RowDataPacket {
   id: string;
-  category: keyof typeof expectedCategories;
+  category: string;
 }
 
 export async function GET(request: NextRequest) {

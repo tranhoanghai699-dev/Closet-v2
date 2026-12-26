@@ -76,6 +76,14 @@ const globalForAuth = globalThis as AuthSchemaState;
 const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
+function isSecureCookie() {
+  const override = process.env.COOKIE_SECURE?.trim().toLowerCase();
+  if (override === undefined || override === "") return process.env.NODE_ENV === "production";
+  if (override === "true") return true;
+  if (override === "false") return false;
+  throw new Error("COOKIE_SECURE must be true or false.");
+}
+
 async function derivePassword(password: string, salt: Buffer) {
   return new Promise<Buffer>((resolve, reject) => {
     nodeScrypt(
@@ -174,7 +182,7 @@ async function migrateAuthSchema() {
       id CHAR(36) PRIMARY KEY,
       name VARCHAR(120) NOT NULL,
       brand VARCHAR(120) NULL,
-      category ENUM('top', 'bottom', 'shoes', 'acc') NOT NULL,
+      category ENUM('top', 'bottom', 'outerwear', 'full_body', 'hat', 'bag', 'shoes', 'acc') NOT NULL,
       image_url VARCHAR(1000) NOT NULL,
       style_tag VARCHAR(80) NULL,
       background_removed BOOLEAN NOT NULL DEFAULT TRUE,
@@ -230,7 +238,7 @@ async function migrateAuthSchema() {
     `CREATE TABLE IF NOT EXISTS saved_outfit_items (
       outfit_id CHAR(36) NOT NULL,
       item_id CHAR(36) NOT NULL,
-      slot ENUM('top', 'bottom', 'shoes', 'acc1', 'acc2') NOT NULL,
+      slot ENUM('top', 'bottom', 'hat', 'bag', 'shoes', 'acc1', 'acc2') NOT NULL,
       PRIMARY KEY (outfit_id, slot),
       INDEX idx_saved_outfit_items_item (item_id),
       CONSTRAINT fk_saved_outfit_items_outfit
@@ -354,7 +362,7 @@ export function attachSessionCookie(
 ) {
   response.cookies.set(sessionCookieName, session.token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecureCookie(),
     sameSite: "lax",
     path: "/",
     expires: session.expiresAt,
@@ -365,7 +373,7 @@ export function attachSessionCookie(
 export function clearSessionCookie(response: NextResponse) {
   response.cookies.set(sessionCookieName, "", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecureCookie(),
     sameSite: "lax",
     path: "/",
     expires: new Date(0),
@@ -413,17 +421,28 @@ export async function requireAdmin(request: NextRequest) {
 
 export function sameOriginFailure(request: NextRequest) {
   const origin = request.headers.get("origin");
+  const configuredOrigin = process.env.APP_ORIGIN?.trim();
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0].trim();
   const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
-  const expectedHost = forwardedHost || request.headers.get("host");
-  const expectedProtocol = forwardedProtocol || request.nextUrl.protocol.replace(/:$/, "");
   const originUrl = origin && URL.canParse(origin) ? new URL(origin) : undefined;
-  if (
-    !originUrl ||
-    !expectedHost ||
-    originUrl.host !== expectedHost ||
-    originUrl.protocol !== `${expectedProtocol}:`
-  ) {
+  let isSameOrigin = false;
+  if (configuredOrigin) {
+    const expectedOrigin = URL.canParse(configuredOrigin) ? new URL(configuredOrigin) : undefined;
+    if (!expectedOrigin || !["http:", "https:"].includes(expectedOrigin.protocol)) {
+      throw new Error("APP_ORIGIN must be a valid HTTP or HTTPS origin.");
+    }
+    isSameOrigin = Boolean(originUrl && originUrl.origin === expectedOrigin.origin);
+  } else {
+    const expectedHost = forwardedHost || request.headers.get("host");
+    const expectedProtocol = forwardedProtocol || request.nextUrl.protocol.replace(/:$/, "");
+    isSameOrigin = Boolean(
+      originUrl &&
+        expectedHost &&
+        originUrl.host === expectedHost &&
+        originUrl.protocol === `${expectedProtocol}:`,
+    );
+  }
+  if (!isSameOrigin) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
   }
   return null;

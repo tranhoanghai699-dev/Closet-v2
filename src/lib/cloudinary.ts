@@ -107,6 +107,46 @@ export const uploadPersonImage = (image: Buffer): Promise<UploadApiResponse> => 
   });
 };
 
+export const uploadTryOnResult = (
+  image: Buffer,
+  mimeType: string,
+): Promise<UploadApiResponse> => {
+  const formats: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+  const format = formats[mimeType];
+  if (!format) {
+    throw new Error(`Unsupported try-on result image format: ${mimeType}.`);
+  }
+
+  configureCloudinary();
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "closet-v2/try-on-results",
+        resource_type: "image",
+        format,
+        use_filename: false,
+        unique_filename: true,
+      },
+      (error, result) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        if (!result) {
+          reject(new Error("Cloudinary returned no try-on result upload."));
+          return;
+        }
+        resolve(result);
+      },
+    );
+    stream.end(image);
+  });
+};
+
 export const removeCloudinaryImage = async (publicId: string) => {
   configureCloudinary();
   const result = await cloudinary.uploader.destroy(publicId, {

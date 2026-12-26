@@ -3,22 +3,23 @@
 import Image from "next/image";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { categoryLabels, mixMatchCategories } from "@/lib/wardrobe-types";
-import type { WardrobeCategory, WardrobeItem } from "@/lib/wardrobe-types";
+import type { WardrobeItem } from "@/lib/wardrobe-types";
 
-type Slot = "top" | "bottom" | "shoes" | "acc1" | "acc2";
+type Slot = "top" | "bottom" | "hat" | "bag" | "shoes";
 type Selection = Partial<Record<Slot, WardrobeItem>>;
+type SavedSlot = Slot | "acc1" | "acc2";
 type SavedOutfit = {
   id: string;
   name: string;
-  items: Array<{ itemId: string; itemName: string; imageUrl: string; slot: Slot }>;
+  items: Array<{ itemId: string; itemName: string; imageUrl: string; slot: SavedSlot }>;
 };
 
-const slots: Array<{ id: Slot; category: WardrobeCategory; label: string }> = [
+const slots: Array<{ id: Slot; category: Slot; label: string }> = [
   { id: "top", category: "top", label: "Áo" },
   { id: "bottom", category: "bottom", label: "Quần" },
+  { id: "hat", category: "hat", label: "Mũ" },
+  { id: "bag", category: "bag", label: "Túi" },
   { id: "shoes", category: "shoes", label: "Giày" },
-  { id: "acc1", category: "acc", label: "Phụ kiện 1" },
-  { id: "acc2", category: "acc", label: "Phụ kiện 2" },
 ];
 
 const styleOptions = ["Casual", "Minimalist", "Streetwear", "Workwear", "Y2K", "Gorpcore"];
@@ -29,13 +30,12 @@ export default function MixMatchPage() {
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [selection, setSelection] = useState<Selection>({});
   const [saved, setSaved] = useState<SavedOutfit[]>([]);
-  const [enabledCategories, setEnabledCategories] = useState<Record<WardrobeCategory, boolean>>({
+  const [enabledCategories, setEnabledCategories] = useState<Record<Slot, boolean>>({
     top: true,
     bottom: true,
-    outerwear: false,
-    full_body: false,
+    hat: true,
+    bag: true,
     shoes: true,
-    acc: true,
   });
   const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
   const [name, setName] = useState("");

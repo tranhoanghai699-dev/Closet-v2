@@ -2,8 +2,10 @@ import type { WardrobeCategory } from "@/lib/wardrobe-types";
 
 export type TryOnSlot = Extract<
   WardrobeCategory,
-  "top" | "bottom" | "outerwear" | "full_body"
+  "top" | "bottom" | "outerwear" | "full_body" | "hat" | "bag" | "shoes"
 >;
+export type TryOnClothingSlot = Extract<TryOnSlot, "top" | "bottom" | "outerwear" | "full_body">;
+export type TryOnAccessorySlot = Extract<TryOnSlot, "hat" | "bag" | "shoes">;
 export type TryOnStrategy = "SEQUENTIAL_CHAIN" | "SINGLE_PASS_MULTI";
 
 export type TryOnGarment = {
